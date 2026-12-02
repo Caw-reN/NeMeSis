@@ -75,9 +75,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('topology/shapes/{shape}',  [TopologyController::class, 'destroyShape']);
     Route::post('topology/positions',         [TopologyController::class, 'savePositions']);
 
-    // Metrics — Fase 3a (Read Mode) & Queues
-    Route::get('devices/{device}/metrics/mikrotik',        [MetricsController::class, 'mikrotik']);
-    Route::get('devices/{device}/metrics/mikrotik/queues', [MetricsController::class, 'mikrotikQueues']);
+    // Metrics — Fase 3a (Read Mode), Queues & Traffic
+    Route::get('devices/{device}/metrics/mikrotik',                 [MetricsController::class, 'mikrotik']);
+    Route::get('devices/{device}/metrics/mikrotik/queues',          [MetricsController::class, 'mikrotikQueues']);
+    Route::get('devices/{device}/metrics/mikrotik/traffic/live',    [MetricsController::class, 'mikrotikTrafficLive']);
+    Route::get('devices/{device}/metrics/mikrotik/traffic/history', [MetricsController::class, 'mikrotikTrafficHistory']);
     Route::match(['get', 'post'], 'devices/queues/check-alerts', [MetricsController::class, 'checkAllQueuesAlerts']);
     Route::get('devices/{device}/metrics/cisco',           [MetricsController::class, 'cisco']);
     Route::get('devices/{device}/metrics/vps',             [VpsMetricsController::class, 'show']);

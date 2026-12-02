@@ -149,6 +149,50 @@ class MikrotikService
     }
 
     /**
+     * Monitor live traffic rate (Rx/Tx bps and pps) for one or more interfaces.
+     *
+     * Uses RouterOS `/interface/monitor-traffic =interface=<csv> =once=` so all
+     * requested interfaces are sampled concurrently in a single ~1s API call.
+     *
+     * @param  string[] $interfaceNames
+     * @return array<int, array<string, string>>
+     */
+    public function monitorTraffic(array $interfaceNames): array
+    {
+        $names = array_values(array_unique(array_filter(array_map('trim', $interfaceNames), fn ($n) => $n !== '')));
+        if (empty($names)) {
+            return [];
+        }
+
+        // Batch query (fast: ~1s total for all interfaces)
+        try {
+            return $this->query([
+                '/interface/monitor-traffic',
+                '=interface=' . implode(',', $names),
+                '=once=',
+            ]);
+        } catch (\RuntimeException) {
+            // Fallback: query one-by-one in case one interface name is invalid/dynamic
+            $results = [];
+            foreach ($names as $name) {
+                try {
+                    $rows = $this->query([
+                        '/interface/monitor-traffic',
+                        "=interface={$name}",
+                        '=once=',
+                    ]);
+                    if (!empty($rows[0])) {
+                        $results[] = $rows[0];
+                    }
+                } catch (\RuntimeException) {
+                    // Skip unreachable/vanished interface
+                }
+            }
+            return $results;
+        }
+    }
+
+    /**
      * Get list of IP addresses assigned to interfaces.
      */
     public function getIpAddresses(): array

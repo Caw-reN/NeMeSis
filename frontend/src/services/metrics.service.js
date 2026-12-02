@@ -29,6 +29,30 @@ export const metricsService = {
   },
 
   /**
+   * Poll live Rx/Tx bps & pps for selected (or all running) Mikrotik interfaces.
+   */
+  getMikrotikTrafficLive: async (deviceId, interfaces = []) => {
+    const params = interfaces.length ? { interfaces: interfaces.join(',') } : {}
+    const { data } = await api.get(`/api/devices/${deviceId}/metrics/mikrotik/traffic/live`, {
+      params,
+      timeout: 8_000,
+    })
+    return data
+  },
+
+  /**
+   * Fetch historical interface traffic from database (1h | 6h | 24h | 7d).
+   */
+  getMikrotikTrafficHistory: async (deviceId, range = '1h', interfaces = []) => {
+    const params = { range }
+    if (interfaces.length) params.interfaces = interfaces.join(',')
+    const { data } = await api.get(`/api/devices/${deviceId}/metrics/mikrotik/traffic/history`, {
+      params,
+    })
+    return data
+  },
+
+  /**
    * Fetch Cisco device metrics.
    * Returns: version, interface_status, interface_detail, vlan_brief, mac_address_table.
    */

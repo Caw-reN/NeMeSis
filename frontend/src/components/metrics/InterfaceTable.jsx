@@ -1,13 +1,22 @@
-import { ArrowUp, ArrowDown } from 'lucide-react'
+import { ArrowUp, ArrowDown, Activity } from 'lucide-react'
 
 /**
  * InterfaceTable - generik untuk Mikrotik dan Cisco interfaces.
  *
  * Props:
- *   interfaces  - array of interface objects
- *   vendor      - 'mikrotik' | 'cisco'
+ *   interfaces          - array of interface objects
+ *   vendor              - 'mikrotik' | 'cisco'
+ *   onTogglePort        - optional callback(portName, enable)
+ *   selectedInterfaces  - optional array of interface names currently plotted in traffic chart
+ *   onSelectInterface   - optional callback(interfaceName) to toggle interface in traffic chart
  */
-export default function InterfaceTable({ interfaces = [], vendor, onTogglePort }) {
+export default function InterfaceTable({
+  interfaces = [],
+  vendor,
+  onTogglePort,
+  selectedInterfaces = [],
+  onSelectInterface,
+}) {
   if (!interfaces.length) {
     return <p className="text-sm text-slate-400 py-4 text-center">No interface data available.</p>
   }
@@ -43,9 +52,19 @@ export default function InterfaceTable({ interfaces = [], vendor, onTogglePort }
         </thead>
         <tbody className="divide-y divide-slate-100">
           {interfaces.map((iface, i) => (
-            <tr key={i} className="hover:bg-slate-50/80 transition-colors group">
+            <tr
+              key={i}
+              className={`hover:bg-slate-50/80 transition-colors group ${
+                isMikrotik && selectedInterfaces.includes(iface.name) ? 'bg-sky-50/40' : ''
+              }`}
+            >
               {vendor === 'mikrotik' ? (
-                <MikrotikRow iface={iface} onTogglePort={onTogglePort} />
+                <MikrotikRow
+                  iface={iface}
+                  onTogglePort={onTogglePort}
+                  isSelected={selectedInterfaces.includes(iface.name)}
+                  onSelectInterface={onSelectInterface}
+                />
               ) : (
                 <CiscoRow iface={iface} onTogglePort={onTogglePort} />
               )}
@@ -57,15 +76,33 @@ export default function InterfaceTable({ interfaces = [], vendor, onTogglePort }
   )
 }
 
-function MikrotikRow({ iface, onTogglePort }) {
-  const isUp = iface.running === 'true' || iface.disabled === 'false'
+function MikrotikRow({ iface, onTogglePort, isSelected, onSelectInterface }) {
   return (
     <>
-      <Td className="font-mono font-semibold text-slate-800">{iface.name}</Td>
+      <Td className="font-mono font-semibold text-slate-800">
+        {onSelectInterface ? (
+          <button
+            type="button"
+            onClick={() => onSelectInterface(iface.name)}
+            className={`inline-flex items-center gap-1.5 text-left hover:text-sky-600 transition ${
+              isSelected ? 'text-sky-700' : 'text-slate-800'
+            }`}
+            title={isSelected ? 'Ditampilkan di grafik trafik (klik untuk toggle)' : 'Klik untuk tampilkan di grafik trafik'}
+          >
+            <span>{iface.name}</span>
+            <Activity
+              size={12}
+              className={isSelected ? 'text-sky-500' : 'text-slate-300 opacity-0 group-hover:opacity-100 transition'}
+            />
+          </button>
+        ) : (
+          iface.name
+        )}
+      </Td>
       <Td><StatusDot up={iface.running === 'true' && iface.disabled !== 'true'} /></Td>
       <Td className="text-slate-500">{iface.type ?? '-'}</Td>
-      <Td className="font-mono">{fmt(iface['rx-bits-per-second'])}</Td>
-      <Td className="font-mono">{fmt(iface['tx-bits-per-second'])}</Td>
+      <Td className="font-mono text-emerald-700">{fmtBps(iface['rx-bits-per-second'])}</Td>
+      <Td className="font-mono text-indigo-700">{fmtBps(iface['tx-bits-per-second'])}</Td>
       <Td className="font-mono">{fmt(iface['rx-packet'])}</Td>
       <Td className="font-mono">{fmt(iface['tx-packet'])}</Td>
       {onTogglePort && (
@@ -155,7 +192,8 @@ function fmtBps(val) {
   if (val === undefined || val === null) return '-'
   const n = Number(val)
   if (isNaN(n)) return '-'
-  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + ' Mbps'
+  if (n >= 1_000_000_000) return (n / 1_000_000_000).toFixed(2) + ' Gbps'
+  if (n >= 1_000_000) return (n / 1_000_000).toFixed(2) + ' Mbps'
   if (n >= 1_000) return (n / 1_000).toFixed(1) + ' Kbps'
-  return n + ' bps'
+  return Math.round(n) + ' bps'
 }

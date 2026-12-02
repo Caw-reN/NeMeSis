@@ -148,9 +148,10 @@ func runScanCycle(cfg *config.Config) {
 	logger.Infof("--- Scan cycle complete in %.2fs ---", elapsed.Seconds())
 }
 
-// triggerMikrotikQueueCheck calls the backend internal API to evaluate queue saturation and send alerts.
+// triggerMikrotikQueueCheck calls the backend internal API to evaluate queue saturation,
+// send alerts, and record 1-minute interface traffic snapshots.
 func triggerMikrotikQueueCheck() {
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{Timeout: 25 * time.Second}
 	endpoints := []string{
 		"http://nginx:80/api/internal/check-queues",
 		"http://127.0.0.1:8000/api/internal/check-queues",

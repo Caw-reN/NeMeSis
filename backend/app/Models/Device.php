@@ -99,6 +99,11 @@ class Device extends Model
         return $this->hasMany(ScanResult::class);
     }
 
+    public function trafficLogs(): HasMany
+    {
+        return $this->hasMany(MikrotikTrafficLog::class);
+    }
+
     public function sourceLinks(): HasMany
     {
         return $this->hasMany(TopologyLink::class, 'source_device_id');

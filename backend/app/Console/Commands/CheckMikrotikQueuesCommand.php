@@ -6,6 +6,7 @@ use App\Models\Device;
 use App\Services\DeviceCredentialService;
 use App\Services\MikrotikQueueService;
 use App\Services\MikrotikService;
+use App\Services\MikrotikTrafficService;
 use Illuminate\Console\Command;
 
 class CheckMikrotikQueuesCommand extends Command
@@ -20,7 +21,11 @@ class CheckMikrotikQueuesCommand extends Command
      */
     protected $description = 'Poll active MikroTik devices for queue overloads and send alerts if saturated';
 
-    public function handle(DeviceCredentialService $credService, MikrotikQueueService $queueService): int
+    public function handle(
+        DeviceCredentialService $credService,
+        MikrotikQueueService $queueService,
+        MikrotikTrafficService $trafficService
+    ): int
     {
         $devices = Device::where('is_active', true)
             ->where('vendor', 'mikrotik')
@@ -50,13 +55,22 @@ class CheckMikrotikQueuesCommand extends Command
                 $service->connect($creds['api_user'], $creds['api_pass']);
                 $simpleQueues = $queueService->parseSimpleQueues($service->getSimpleQueues(), $threshold);
                 $queueTrees   = $queueService->parseQueueTrees($service->getQueueTrees(), $threshold);
+
+                $trafficRecorded = 0;
+                try {
+                    $liveTraffic = $trafficService->collectLiveTraffic($service, $device);
+                    $trafficRecorded = $trafficService->recordSnapshot($device, $liveTraffic);
+                } catch (\Throwable) {
+                    // Continue even if traffic monitor fails
+                }
+
                 $service->disconnect();
 
                 $stats = $queueService->checkAndNotify($device, $simpleQueues, $queueTrees, $threshold);
                 $totalAlerts += $stats['alerts'];
                 $totalRecoveries += $stats['recoveries'];
 
-                $this->line(" - {$device->name}: " . count($simpleQueues) . " Simple, " . count($queueTrees) . " Tree. Alerts: {$stats['alerts']}, Recoveries: {$stats['recoveries']}");
+                $this->line(" - {$device->name}: " . count($simpleQueues) . " Simple, " . count($queueTrees) . " Tree, {$trafficRecorded} Traffic iface(s). Alerts: {$stats['alerts']}, Recoveries: {$stats['recoveries']}");
             } catch (\Throwable $e) {
                 $service->disconnect();
                 $this->error(" - {$device->name} ({$device->ip_address}) error: " . $e->getMessage());

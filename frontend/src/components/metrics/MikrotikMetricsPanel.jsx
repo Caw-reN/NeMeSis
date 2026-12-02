@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { RefreshCw, Cpu, MemoryStick, Wifi, Network, Users, Clock, AlertTriangle } from 'lucide-react'
 import InterfaceTable from './InterfaceTable'
 import MikrotikQueuePanel from './MikrotikQueuePanel'
+import MikrotikTrafficPanel from './MikrotikTrafficPanel'
 import { metricsService } from '../../services/metrics.service'
 import { toast } from '../../utils/toast'
 import ConfigConfirmationModal from '../ui/ConfigConfirmationModal'
@@ -31,6 +32,7 @@ export default function MikrotikMetricsPanel({ deviceId, deviceName }) {
   const [error,   setError]     = useState(null)
   const [lastAt,  setLastAt]    = useState(null)
   const [tab,     setTab]       = useState('interfaces') // interfaces | queues | dhcp | routing
+  const [selectedTrafficIfaces, setSelectedTrafficIfaces] = useState([])
 
   const [portModal, setPortModal] = useState({ open: false, port: null, enable: false })
   const [portLoading, setPortLoading] = useState(false)
@@ -58,10 +60,21 @@ export default function MikrotikMetricsPanel({ deviceId, deviceName }) {
   }, [deviceId])
 
   useEffect(() => {
+    setSelectedTrafficIfaces([])
     fetchMetrics()
     const interval = setInterval(() => fetchMetrics(true), REFRESH_INTERVAL_MS)
     return () => clearInterval(interval)
   }, [fetchMetrics])
+
+  const handleSelectTrafficInterface = (ifaceName) => {
+    setSelectedTrafficIfaces(prev => {
+      if (prev.includes(ifaceName)) {
+        return prev.length > 1 ? prev.filter(n => n !== ifaceName) : prev
+      }
+      if (prev.length >= 6) return [...prev.slice(1), ifaceName]
+      return [...prev, ifaceName]
+    })
+  }
 
   const handleTogglePort = (port, enable) => {
     setPortModal({ open: true, port, enable })
@@ -160,6 +173,17 @@ export default function MikrotikMetricsPanel({ deviceId, deviceName }) {
         </motion.div>
       )}
 
+      {/* Permanent Traffic Monitor Panel (above tabs) */}
+      {metrics && !loading && (
+        <MikrotikTrafficPanel
+          deviceId={deviceId}
+          interfaces={metrics.interfaces ?? []}
+          initialLiveSample={metrics.traffic_live ?? null}
+          selectedInterfaces={selectedTrafficIfaces}
+          onSelectedInterfacesChange={setSelectedTrafficIfaces}
+        />
+      )}
+
       {/* Tab navigation */}
       {metrics && !loading && (
         <>
@@ -203,7 +227,13 @@ export default function MikrotikMetricsPanel({ deviceId, deviceName }) {
               transition={{ duration: 0.15 }}
             >
               {tab === 'interfaces' && (
-                <InterfaceTable interfaces={metrics.interfaces ?? []} vendor="mikrotik" onTogglePort={handleTogglePort} />
+                <InterfaceTable
+                  interfaces={metrics.interfaces ?? []}
+                  vendor="mikrotik"
+                  onTogglePort={handleTogglePort}
+                  selectedInterfaces={selectedTrafficIfaces}
+                  onSelectInterface={handleSelectTrafficInterface}
+                />
               )}
               {tab === 'queues' && (
                 <MikrotikQueuePanel
