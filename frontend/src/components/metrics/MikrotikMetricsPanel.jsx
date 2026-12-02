@@ -71,7 +71,6 @@ export default function MikrotikMetricsPanel({ deviceId, deviceName }) {
       if (prev.includes(ifaceName)) {
         return prev.length > 1 ? prev.filter(n => n !== ifaceName) : prev
       }
-      if (prev.length >= 6) return [...prev.slice(1), ifaceName]
       return [...prev, ifaceName]
     })
   }
