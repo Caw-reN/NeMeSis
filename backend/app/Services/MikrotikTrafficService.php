@@ -166,6 +166,24 @@ class MikrotikTrafficService
     }
 
     /**
+     * Record a snapshot only if at least `$minIntervalSeconds` have elapsed since the last
+     * recorded snapshot for this device. Safe to call from high-frequency endpoints (e.g. 3s live poll).
+     */
+    public function recordSnapshotThrottled(Device $device, array $liveTraffic, int $minIntervalSeconds = 55): int
+    {
+        $lockKey = "mk_traffic_snap_lock_{$device->id}";
+        if (Cache::has($lockKey)) {
+            return 0;
+        }
+
+        $count = $this->recordSnapshot($device, $liveTraffic);
+        if ($count > 0) {
+            Cache::put($lockKey, true, now()->addSeconds($minIntervalSeconds));
+        }
+        return $count;
+    }
+
+    /**
      * Persist a traffic snapshot for all running interfaces into `mikrotik_traffic_logs`
      * and periodically prune records older than 7 days.
      */

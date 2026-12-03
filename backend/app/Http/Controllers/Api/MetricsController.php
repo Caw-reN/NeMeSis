@@ -86,6 +86,9 @@ class MetricsController extends Controller
             $liveTraffic   = $this->trafficService->collectLiveTraffic($service, $device, null, $rawInterfaces);
             $interfaces    = $this->trafficService->mergeTrafficIntoInterfaces($rawInterfaces, $liveTraffic);
 
+            // Persist throttled 1-minute snapshot so history tabs populate even without background worker
+            $this->trafficService->recordSnapshotThrottled($device, $liveTraffic);
+
             $nowWib = now()->setTimezone('Asia/Jakarta');
 
             $data = [
@@ -215,7 +218,7 @@ class MetricsController extends Controller
                 $trafficRecorded = 0;
                 try {
                     $liveTraffic = $this->trafficService->collectLiveTraffic($service, $device);
-                    $trafficRecorded = $this->trafficService->recordSnapshot($device, $liveTraffic);
+                    $trafficRecorded = $this->trafficService->recordSnapshotThrottled($device, $liveTraffic);
                 } catch (\Throwable) {
                     // Do not fail queue alerting if traffic sampling fails
                 }
@@ -288,6 +291,11 @@ class MetricsController extends Controller
             $service->connect($creds['api_user'], $creds['api_pass']);
             $liveTraffic = $this->trafficService->collectLiveTraffic($service, $device, $requestedInterfaces);
             $service->disconnect();
+
+            // Persist at most 1 snapshot/minute to `mikrotik_traffic_logs` (only when polling all running interfaces)
+            if ($requestedInterfaces === null) {
+                $this->trafficService->recordSnapshotThrottled($device, $liveTraffic);
+            }
 
             $nowWib = now()->setTimezone('Asia/Jakarta');
 

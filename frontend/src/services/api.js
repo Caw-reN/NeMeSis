@@ -25,7 +25,9 @@ api.interceptors.response.use(
   (error) => {
     if (!error.response) {
       // Network error / timeout
-      toast.error('Network error — cannot reach the server. Check your connection.')
+      if (!error.config?._skipGlobalError) {
+        toast.error('Network error — cannot reach the server. Check your connection.')
+      }
       return Promise.reject(error)
     }
 
@@ -63,11 +65,15 @@ api.interceptors.response.use(
       case 500:
       case 502:
       case 503:
-        toast.error('Server error — please try again later or check the backend logs.')
+        if (!error.config?._skipGlobalError) {
+          toast.error('Server error — please try again later or check the backend logs.')
+        }
         break
 
       default:
-        toast.error(data?.message ?? `Unexpected error (${status}).`)
+        if (!error.config?._skipGlobalError) {
+          toast.error(data?.message ?? `Unexpected error (${status}).`)
+        }
     }
 
     return Promise.reject(error)

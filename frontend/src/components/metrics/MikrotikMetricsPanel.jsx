@@ -5,6 +5,7 @@ import InterfaceTable from './InterfaceTable'
 import MikrotikQueuePanel from './MikrotikQueuePanel'
 import MikrotikTrafficPanel from './MikrotikTrafficPanel'
 import { metricsService } from '../../services/metrics.service'
+import { mikrotikTrafficStore } from '../../services/mikrotikTrafficStore'
 import { toast } from '../../utils/toast'
 import ConfigConfirmationModal from '../ui/ConfigConfirmationModal'
 import DataTable from '../ui/DataTable'
@@ -32,7 +33,9 @@ export default function MikrotikMetricsPanel({ deviceId, deviceName }) {
   const [error,   setError]     = useState(null)
   const [lastAt,  setLastAt]    = useState(null)
   const [tab,     setTab]       = useState('interfaces') // interfaces | queues | dhcp | routing
-  const [selectedTrafficIfaces, setSelectedTrafficIfaces] = useState([])
+  const [selectedTrafficIfaces, setSelectedTrafficIfaces] = useState(
+    () => mikrotikTrafficStore.getState(deviceId).selectedInterfaces
+  )
 
   const [portModal, setPortModal] = useState({ open: false, port: null, enable: false })
   const [portLoading, setPortLoading] = useState(false)
@@ -60,19 +63,27 @@ export default function MikrotikMetricsPanel({ deviceId, deviceName }) {
   }, [deviceId])
 
   useEffect(() => {
-    setSelectedTrafficIfaces([])
+    // Load persisted selected interfaces for this device without wiping them on remount
+    setSelectedTrafficIfaces(mikrotikTrafficStore.getState(deviceId).selectedInterfaces)
     fetchMetrics()
     const interval = setInterval(() => fetchMetrics(true), REFRESH_INTERVAL_MS)
     return () => clearInterval(interval)
-  }, [fetchMetrics])
+  }, [deviceId, fetchMetrics])
+
+  const updateSelectedTrafficIfaces = useCallback((nextList) => {
+    setSelectedTrafficIfaces(nextList)
+    mikrotikTrafficStore.setSelectedInterfaces(deviceId, nextList)
+  }, [deviceId])
 
   const handleSelectTrafficInterface = (ifaceName) => {
-    setSelectedTrafficIfaces(prev => {
-      if (prev.includes(ifaceName)) {
-        return prev.length > 1 ? prev.filter(n => n !== ifaceName) : prev
-      }
-      return [...prev, ifaceName]
-    })
+    const prev = mikrotikTrafficStore.getState(deviceId).selectedInterfaces
+    let next
+    if (prev.includes(ifaceName)) {
+      next = prev.length > 1 ? prev.filter(n => n !== ifaceName) : prev
+    } else {
+      next = [...prev, ifaceName]
+    }
+    updateSelectedTrafficIfaces(next)
   }
 
   const handleTogglePort = (port, enable) => {
@@ -179,7 +190,7 @@ export default function MikrotikMetricsPanel({ deviceId, deviceName }) {
           interfaces={metrics.interfaces ?? []}
           initialLiveSample={metrics.traffic_live ?? null}
           selectedInterfaces={selectedTrafficIfaces}
-          onSelectedInterfacesChange={setSelectedTrafficIfaces}
+          onSelectedInterfacesChange={updateSelectedTrafficIfaces}
         />
       )}
 

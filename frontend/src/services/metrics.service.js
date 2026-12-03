@@ -36,6 +36,7 @@ export const metricsService = {
     const { data } = await api.get(`/api/devices/${deviceId}/metrics/mikrotik/traffic/live`, {
       params,
       timeout: 8_000,
+      _skipGlobalError: true,
     })
     return data
   },
