@@ -26,6 +26,7 @@ import {
   GripVertical,
   Maximize2,
   Minimize2,
+  ArrowLeftRight,
 } from 'lucide-react'
 import { metricsService } from '../../services/metrics.service'
 import { mikrotikTrafficStore } from '../../services/mikrotikTrafficStore'
@@ -668,6 +669,7 @@ export default function MikrotikTrafficPanel({
                 range={range}
                 colSpan={colSpan}
                 rowSpan={rowSpan}
+                isInverted={!!savedSize.invert}
                 isDesktopGrid={containerWidth >= 640}
                 containerWidth={containerWidth}
                 onSizeChange={(patch) => handleCardSizeChange(item.name, { ...patch, v: 2 })}
@@ -712,6 +714,7 @@ function SingleInterfaceTrafficCard({
   range,
   colSpan,
   rowSpan,
+  isInverted,
   isDesktopGrid,
   containerWidth,
   onSizeChange,
@@ -763,6 +766,28 @@ function SingleInterfaceTrafficCard({
   const isFullWidth   = colSpan >= MAX_COL_SPAN
   const isMicro       = measuredWidth < 340 || rowSpan <= 8
   const isNarrow      = !isMicro && measuredWidth < 520
+
+  // Perspective mapping:
+  // - Default (Router View): Rx = In (masuk ke router), Tx = Out (keluar dari router)
+  // - Inverted (Client / LAN View): Download = Tx (router kirim ke klien), Upload = Rx (klien kirim ke router)
+  const viewStats = isInverted
+    ? {
+        downCur: stats.currentTx, upCur: stats.currentRx,
+        downPeak: stats.peakTx,   upPeak: stats.peakRx,
+        downAvg: stats.avgTx,     upAvg: stats.avgRx,
+        downPps: stats.txPps,     upPps: stats.rxPps,
+      }
+    : {
+        downCur: stats.currentRx, upCur: stats.currentTx,
+        downPeak: stats.peakRx,   upPeak: stats.peakTx,
+        downAvg: stats.avgRx,     upAvg: stats.avgTx,
+        downPps: stats.rxPps,     upPps: stats.txPps,
+      }
+
+  const downShortLabel  = isInverted ? 'DL' : 'Rx'
+  const upShortLabel    = isInverted ? 'UL' : 'Tx'
+  const downLegendLabel = isInverted ? 'Download (Tx)' : 'Rx (In)'
+  const upLegendLabel   = isInverted ? 'Upload (Rx)'   : 'Tx (Out)'
 
   // 60fps direct-DOM rAF resize (zero React/Recharts re-renders mid-drag; snaps cleanly on release)
   const startResize = (e, axis = 'both') => {
@@ -926,6 +951,14 @@ function SingleInterfaceTrafficCard({
               {meta.type}
             </span>
           )}
+          {isInverted && (
+            <span
+              className="text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80 shrink-0"
+              title="Mode Client/LAN aktif: Download = Tx, Upload = Rx"
+            >
+              Client
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-0.5 shrink-0">
@@ -934,6 +967,25 @@ function SingleInterfaceTrafficCard({
               Lepas
             </span>
           )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onSizeChange({ invert: !isInverted })
+            }}
+            className={`p-1 rounded-lg transition cursor-pointer ${
+              isInverted
+                ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+            }`}
+            title={
+              isInverted
+                ? 'Mode Client/LAN (Download = Tx, Upload = Rx) — klik untuk kembali ke mode Router (Rx/Tx)'
+                : 'Mode Router (Rx = In, Tx = Out) — klik untuk balik ke sudut pandang Client/LAN (cocok untuk port LAN/VLAN)'
+            }
+          >
+            <ArrowLeftRight size={13} />
+          </button>
           <button
             type="button"
             onClick={(e) => {
@@ -969,10 +1021,10 @@ function SingleInterfaceTrafficCard({
       {isMicro ? (
         <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-white border border-slate-200/80 font-mono tabular-nums text-[11px] shrink-0">
           <span className="inline-flex items-center gap-1 text-emerald-700 font-bold truncate">
-            <ArrowDown size={10} className="text-emerald-500 shrink-0" /> {formatBps(stats.currentRx)}
+            <ArrowDown size={10} className="text-emerald-500 shrink-0" /> {formatBps(viewStats.downCur)}
           </span>
           <span className="inline-flex items-center gap-1 text-indigo-700 font-bold truncate">
-            <ArrowUp size={10} className="text-indigo-500 shrink-0" /> {formatBps(stats.currentTx)}
+            <ArrowUp size={10} className="text-indigo-500 shrink-0" /> {formatBps(viewStats.upCur)}
           </span>
         </div>
       ) : isNarrow ? (
@@ -981,29 +1033,29 @@ function SingleInterfaceTrafficCard({
             icon={<Gauge size={12} className="text-sky-600" />}
             accent="bg-sky-50"
             label="Current"
-            rxValue={formatBps(stats.currentRx)}
-            txValue={formatBps(stats.currentTx)}
+            rxValue={formatBps(viewStats.downCur)}
+            txValue={formatBps(viewStats.upCur)}
           />
           <TrafficKpiRow
             icon={<TrendingUp size={12} className="text-rose-600" />}
             accent="bg-rose-50"
             label="Peak"
-            rxValue={formatBps(stats.peakRx)}
-            txValue={formatBps(stats.peakTx)}
+            rxValue={formatBps(viewStats.downPeak)}
+            txValue={formatBps(viewStats.upPeak)}
           />
           <TrafficKpiRow
             icon={<Activity size={12} className="text-indigo-600" />}
             accent="bg-indigo-50"
             label="Average"
-            rxValue={formatBps(stats.avgRx)}
-            txValue={formatBps(stats.avgTx)}
+            rxValue={formatBps(viewStats.downAvg)}
+            txValue={formatBps(viewStats.upAvg)}
           />
           <TrafficKpiRow
             icon={<Zap size={12} className="text-amber-600" />}
             accent="bg-amber-50"
             label="Packets/s"
-            rxValue={formatPps(stats.rxPps)}
-            txValue={formatPps(stats.txPps)}
+            rxValue={formatPps(viewStats.downPps)}
+            txValue={formatPps(viewStats.upPps)}
           />
         </div>
       ) : (
@@ -1012,29 +1064,37 @@ function SingleInterfaceTrafficCard({
             icon={<Gauge size={13} className="text-sky-600" />}
             accent="bg-sky-50"
             label="Current"
-            rxValue={formatBps(stats.currentRx)}
-            txValue={formatBps(stats.currentTx)}
+            rxLabel={downShortLabel}
+            txLabel={upShortLabel}
+            rxValue={formatBps(viewStats.downCur)}
+            txValue={formatBps(viewStats.upCur)}
           />
           <TrafficKpiCard
             icon={<TrendingUp size={13} className="text-rose-600" />}
             accent="bg-rose-50"
             label="Peak"
-            rxValue={formatBps(stats.peakRx)}
-            txValue={formatBps(stats.peakTx)}
+            rxLabel={downShortLabel}
+            txLabel={upShortLabel}
+            rxValue={formatBps(viewStats.downPeak)}
+            txValue={formatBps(viewStats.upPeak)}
           />
           <TrafficKpiCard
             icon={<Activity size={13} className="text-indigo-600" />}
             accent="bg-indigo-50"
             label="Average"
-            rxValue={formatBps(stats.avgRx)}
-            txValue={formatBps(stats.avgTx)}
+            rxLabel={downShortLabel}
+            txLabel={upShortLabel}
+            rxValue={formatBps(viewStats.downAvg)}
+            txValue={formatBps(viewStats.upAvg)}
           />
           <TrafficKpiCard
             icon={<Zap size={13} className="text-amber-600" />}
             accent="bg-amber-50"
             label="Packets / s"
-            rxValue={formatPps(stats.rxPps)}
-            txValue={formatPps(stats.txPps)}
+            rxLabel={downShortLabel}
+            txLabel={upShortLabel}
+            rxValue={formatPps(viewStats.downPps)}
+            txValue={formatPps(viewStats.upPps)}
           />
         </div>
       )}
@@ -1089,12 +1149,12 @@ function SingleInterfaceTrafficCard({
                 tickCount={rowSpan <= 8 ? 3 : 4}
                 width={isMicro ? 38 : 48}
               />
-              <Tooltip content={<SingleTrafficTooltip ifaceName={name} />} />
+              <Tooltip content={<SingleTrafficTooltip ifaceName={name} isInverted={isInverted} />} />
 
               <Area
                 type="monotone"
-                dataKey="rx_bps"
-                name="Rx (Download)"
+                dataKey={isInverted ? 'tx_bps' : 'rx_bps'}
+                name={downLegendLabel}
                 stroke="#10b981"
                 strokeWidth={2}
                 fill={`url(#mkGradRx_${uid})`}
@@ -1102,8 +1162,8 @@ function SingleInterfaceTrafficCard({
               />
               <Area
                 type="monotone"
-                dataKey="tx_bps"
-                name="Tx (Upload)"
+                dataKey={isInverted ? 'rx_bps' : 'tx_bps'}
+                name={upLegendLabel}
                 stroke="#6366f1"
                 strokeWidth={2}
                 fill={`url(#mkGradTx_${uid})`}
@@ -1119,11 +1179,11 @@ function SingleInterfaceTrafficCard({
         <div className="flex items-center justify-end gap-4 text-[11px] text-slate-500 pr-5">
           <span className="inline-flex items-center gap-1.5 font-medium">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-            Rx (Download)
+            {downLegendLabel}
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium">
             <span className="w-2.5 h-2.5 rounded-full bg-indigo-500" />
-            Tx (Upload)
+            {upLegendLabel}
           </span>
         </div>
       )}
@@ -1190,7 +1250,7 @@ function TrafficKpiRow({ icon, accent, label, rxValue, txValue }) {
   )
 }
 
-function TrafficKpiCard({ icon, accent, label, rxValue, txValue }) {
+function TrafficKpiCard({ icon, accent, label, rxLabel = 'Rx', txLabel = 'Tx', rxValue, txValue }) {
   return (
     <div className="rounded-xl border border-slate-200/80 bg-white min-w-0 px-3 py-2.5">
       <div className="flex items-center gap-1.5 mb-2">
@@ -1204,13 +1264,13 @@ function TrafficKpiCard({ icon, accent, label, rxValue, txValue }) {
       <div className="space-y-1 font-mono tabular-nums">
         <div className="flex items-baseline justify-between gap-1.5 min-w-0">
           <span className="inline-flex items-center gap-0.5 text-emerald-600 font-semibold text-[10px] shrink-0">
-            <ArrowDown size={10} /> Rx
+            <ArrowDown size={10} /> {rxLabel}
           </span>
           <span className="font-bold text-slate-900 text-[13px] leading-tight truncate">{rxValue}</span>
         </div>
         <div className="flex items-baseline justify-between gap-1.5 min-w-0">
           <span className="inline-flex items-center gap-0.5 text-indigo-600 font-semibold text-[10px] shrink-0">
-            <ArrowUp size={10} /> Tx
+            <ArrowUp size={10} /> {txLabel}
           </span>
           <span className="font-bold text-slate-900 text-[13px] leading-tight truncate">{txValue}</span>
         </div>
@@ -1219,9 +1279,14 @@ function TrafficKpiCard({ icon, accent, label, rxValue, txValue }) {
   )
 }
 
-function SingleTrafficTooltip({ active, payload, ifaceName }) {
+function SingleTrafficTooltip({ active, payload, ifaceName, isInverted }) {
   if (!active || !payload || !payload.length) return null
   const row = payload[0]?.payload
+
+  const primaryVal   = isInverted ? row?.tx_bps : row?.rx_bps
+  const secondaryVal = isInverted ? row?.rx_bps : row?.tx_bps
+  const primaryPps   = isInverted ? row?.tx_pps : row?.rx_pps
+  const secondaryPps = isInverted ? row?.rx_pps : row?.tx_pps
 
   return (
     <div className="rounded-xl bg-slate-900/95 text-white px-3.5 py-2.5 shadow-xl border border-slate-700/80 text-xs min-w-[190px]">
@@ -1231,16 +1296,20 @@ function SingleTrafficTooltip({ active, payload, ifaceName }) {
       </div>
       <div className="space-y-1 font-mono">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-emerald-400">↓ Rx (Download)</span>
-          <span className="font-bold">{formatBps(row?.rx_bps)}</span>
+          <span className="text-emerald-400">
+            {isInverted ? '↓ Download (Tx)' : '↓ Rx (In)'}
+          </span>
+          <span className="font-bold">{formatBps(primaryVal)}</span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-indigo-400">↑ Tx (Upload)</span>
-          <span className="font-bold">{formatBps(row?.tx_bps)}</span>
+          <span className="text-indigo-400">
+            {isInverted ? '↑ Upload (Rx)' : '↑ Tx (Out)'}
+          </span>
+          <span className="font-bold">{formatBps(secondaryVal)}</span>
         </div>
         <div className="flex items-center justify-between gap-4 pt-1 mt-1 border-t border-slate-800 text-[11px] text-slate-400">
           <span>Packets/s</span>
-          <span>{formatPps(row?.rx_pps)} / {formatPps(row?.tx_pps)}</span>
+          <span>{formatPps(primaryPps)} / {formatPps(secondaryPps)}</span>
         </div>
       </div>
     </div>
