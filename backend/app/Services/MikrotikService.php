@@ -358,6 +358,42 @@ class MikrotikService
     }
 
     /**
+     * Update priority, limit-at, and max-limit on a Queue Tree entry by RouterOS .id.
+     */
+    public function updateQueueTree(string $queueId, string $priority, string $limitAt, string $maxLimit): void
+    {
+        $words = ['/queue/tree/set', "=.id={$queueId}"];
+        if ($priority !== '') {
+            $words[] = "=priority={$priority}";
+        }
+        if ($limitAt !== '') {
+            $words[] = "=limit-at={$limitAt}";
+        }
+        if ($maxLimit !== '') {
+            $words[] = "=max-limit={$maxLimit}";
+        }
+        $this->query($words);
+    }
+
+    /**
+     * Update priority, limit-at, and max-limit on a Simple Queue entry by RouterOS .id.
+     */
+    public function updateSimpleQueue(string $queueId, string $priority, string $limitAt, string $maxLimit): void
+    {
+        $words = ['/queue/simple/set', "=.id={$queueId}"];
+        if ($priority !== '') {
+            $words[] = "=priority={$priority}";
+        }
+        if ($limitAt !== '') {
+            $words[] = "=limit-at={$limitAt}";
+        }
+        if ($maxLimit !== '') {
+            $words[] = "=max-limit={$maxLimit}";
+        }
+        $this->query($words);
+    }
+
+    /**
      * Reboot the device.
      */
     public function reboot(): void

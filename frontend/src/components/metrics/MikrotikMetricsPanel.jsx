@@ -247,8 +247,10 @@ export default function MikrotikMetricsPanel({ deviceId, deviceName }) {
               )}
               {tab === 'queues' && (
                 <MikrotikQueuePanel
+                  deviceId={deviceId}
                   queuesData={metrics.queues}
                   threshold={metrics.queues?.threshold_percent ?? 90}
+                  onRefreshMetrics={() => fetchMetrics(true)}
                 />
               )}
               {tab === 'dhcp' && (

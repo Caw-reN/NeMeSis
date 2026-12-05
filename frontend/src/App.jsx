@@ -10,6 +10,7 @@ import TopologyPage   from './pages/TopologyPage'
 import AreaPage       from './pages/AreaPage'
 import AreaCanvasPage from './pages/AreaCanvasPage'
 import SettingsPage   from './pages/SettingsPage'
+import QueueModesPage from './pages/QueueModesPage'
 
 /**
  * ProtectedRoute - redirects unauthenticated users to /login.
@@ -46,6 +47,7 @@ function AppRoutes() {
         <Route path="topology"  element={<TopologyPage />}  />
         <Route path="areas"     element={<AreaPage />}      />
         <Route path="areas/:id" element={<AreaCanvasPage />} />
+        <Route path="queue-modes" element={<QueueModesPage />} />
         <Route path="settings"  element={<SettingsPage />} />
       </Route>
 

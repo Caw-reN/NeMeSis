@@ -104,6 +104,11 @@ class Device extends Model
         return $this->hasMany(MikrotikTrafficLog::class);
     }
 
+    public function queueModes(): HasMany
+    {
+        return $this->hasMany(MikrotikQueueMode::class);
+    }
+
     public function sourceLinks(): HasMany
     {
         return $this->hasMany(TopologyLink::class, 'source_device_id');

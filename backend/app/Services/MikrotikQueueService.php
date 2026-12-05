@@ -64,6 +64,12 @@ class MikrotikQueueService
             $upMax    = isset($maxLimit[0]) ? (float)$maxLimit[0] : 0.0;
             $downMax  = isset($maxLimit[1]) ? (float)$maxLimit[1] : 0.0;
 
+            $limitAt  = explode('/', $q['limit-at'] ?? '0/0');
+            $upLimit  = isset($limitAt[0]) ? (float)$limitAt[0] : 0.0;
+            $downLimit = isset($limitAt[1]) ? (float)$limitAt[1] : 0.0;
+
+            $priority = (string)($q['priority'] ?? '8/8');
+
             $rate   = explode('/', $q['rate'] ?? '0/0');
             $upRate = isset($rate[0]) ? (float)$rate[0] : 0.0;
             $downRate = isset($rate[1]) ? (float)$rate[1] : 0.0;
@@ -113,6 +119,9 @@ class MikrotikQueueService
                 'upload_max_formatted'   => $this->formatBps($upMax),
                 'download_max_limit'     => $downMax,
                 'download_max_formatted' => $this->formatBps($downMax),
+                'priority'               => $priority,
+                'limit_at_routeros'      => $this->bpsToRouterOsRate($upLimit) . '/' . $this->bpsToRouterOsRate($downLimit),
+                'max_limit_routeros'     => $this->bpsToRouterOsRate($upMax) . '/' . $this->bpsToRouterOsRate($downMax),
                 'upload_usage_percent'   => $upPercent,
                 'download_usage_percent' => $downPercent,
                 'upload_dropped'         => $upDrops,
@@ -147,6 +156,8 @@ class MikrotikQueueService
             $disabled = ($t['disabled'] ?? 'false') === 'true';
 
             $maxLimit = isset($t['max-limit']) ? (float)$t['max-limit'] : 0.0;
+            $limitAt  = isset($t['limit-at']) ? (float)$t['limit-at'] : 0.0;
+            $priority = (string)($t['priority'] ?? '8');
             $rate     = isset($t['rate']) ? (float)$t['rate'] : 0.0;
             $drops    = isset($t['dropped']) ? (int)$t['dropped'] : 0;
             $bytes    = isset($t['bytes']) ? (float)$t['bytes'] : 0.0;
@@ -172,6 +183,11 @@ class MikrotikQueueService
                 'rate_formatted'     => $this->formatBps($rate),
                 'max_limit'          => $maxLimit,
                 'max_limit_formatted'=> $this->formatBps($maxLimit),
+                'limit_at'           => $limitAt,
+                'limit_at_formatted' => $this->formatBps($limitAt),
+                'priority'           => $priority,
+                'limit_at_routeros'  => $this->bpsToRouterOsRate($limitAt),
+                'max_limit_routeros' => $this->bpsToRouterOsRate($maxLimit),
                 'usage_percent'      => $percent,
                 'dropped'            => $drops,
                 'bytes'              => $bytes,
@@ -450,6 +466,95 @@ class MikrotikQueueService
             return round($bps / 1_000, 1) . ' Kbps';
         }
         return round($bps, 0) . ' bps';
+    }
+
+    /**
+     * Convert numeric bps into compact RouterOS rate notation (e.g. 100000000 -> "100M", 512000 -> "512k", 0 -> "0").
+     */
+    public function bpsToRouterOsRate(float $bps): string
+    {
+        $n = (int)round($bps);
+        if ($n <= 0) {
+            return '0';
+        }
+        if ($n % 1_000_000_000 === 0) {
+            return (int)($n / 1_000_000_000) . 'G';
+        }
+        if ($n % 1_000_000 === 0) {
+            return (int)($n / 1_000_000) . 'M';
+        }
+        if ($n % 1_000 === 0) {
+            return (int)($n / 1_000) . 'k';
+        }
+        return (string)$n;
+    }
+
+    /**
+     * Parse a single RouterOS rate string (e.g. "100M", "512k", "1.5G", "0") into integer bps.
+     */
+    public function parseRouterOsRateToBps(string $rate): int
+    {
+        $s = trim($rate);
+        if ($s === '' || $s === '0') {
+            return 0;
+        }
+        if (preg_match('/^(\d+(?:\.\d+)?)\s*([kKmMgG]?)(?:bps|b)?$/', $s, $m)) {
+            $num  = (float)$m[1];
+            $unit = strtolower($m[2]);
+            return match ($unit) {
+                'g' => (int)round($num * 1_000_000_000),
+                'm' => (int)round($num * 1_000_000),
+                'k' => (int)round($num * 1_000),
+                default => (int)round($num),
+            };
+        }
+        return (int)$s;
+    }
+
+    /**
+     * Normalize any user/RouterOS rate string (single or "up/down" for simple queue)
+     * into a canonical bps pair or single integer string for accurate equality comparisons.
+     */
+    public function normalizeRateForCompare(string $rate, string $queueType): string
+    {
+        $s = trim($rate);
+        if ($queueType === 'simple') {
+            $parts = explode('/', $s);
+            $up   = $this->parseRouterOsRateToBps($parts[0] ?? '0');
+            $down = $this->parseRouterOsRateToBps($parts[1] ?? ($parts[0] ?? '0'));
+            return "{$up}/{$down}";
+        }
+        return (string)$this->parseRouterOsRateToBps($s);
+    }
+
+    /**
+     * Normalize a user-supplied rate into clean RouterOS format (e.g. "100m" -> "100M", "10m/20m" -> "10M/20M").
+     */
+    public function normalizeRouterOsRateInput(string $rate, string $queueType): string
+    {
+        $s = trim($rate);
+        if ($queueType === 'simple') {
+            $parts = explode('/', $s);
+            $up   = $this->parseRouterOsRateToBps($parts[0] ?? '0');
+            $down = $this->parseRouterOsRateToBps($parts[1] ?? ($parts[0] ?? '0'));
+            return $this->bpsToRouterOsRate($up) . '/' . $this->bpsToRouterOsRate($down);
+        }
+        return $this->bpsToRouterOsRate($this->parseRouterOsRateToBps($s));
+    }
+
+    /**
+     * Normalize priority string ("4" for tree, "4/4" for simple).
+     */
+    public function normalizePriorityInput(string $priority, string $queueType): string
+    {
+        $s = trim($priority);
+        if ($queueType === 'simple') {
+            $parts = explode('/', $s);
+            $up   = max(1, min(8, (int)($parts[0] ?? 8)));
+            $down = max(1, min(8, (int)($parts[1] ?? $up)));
+            return "{$up}/{$down}";
+        }
+        return (string)max(1, min(8, (int)($s !== '' ? $s : 8)));
     }
 }
 

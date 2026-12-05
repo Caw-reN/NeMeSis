@@ -1,13 +1,66 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
+import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { AlertTriangle, CheckCircle2, Search, Sliders, Layers, ArrowDown, ArrowUp, ShieldAlert, Activity } from 'lucide-react'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Search,
+  SlidersHorizontal,
+  Layers,
+  ArrowDown,
+  ArrowUp,
+  ShieldAlert,
+  Activity,
+  Settings2,
+} from 'lucide-react'
+import { queueModeService, getModeColor } from '../../services/queueMode.service'
+import QueueModeConfirmModal from './QueueModeConfirmModal'
+import { timeAgo } from '../../utils/helpers'
 
-export default function MikrotikQueuePanel({ queuesData, threshold = 90 }) {
-  const [queueType, setQueueType] = useState('simple') // 'simple' | 'tree'
-  const [search, setSearch]       = useState('')
-
+export default function MikrotikQueuePanel({
+  deviceId,
+  queuesData,
+  threshold = 90,
+  onRefreshMetrics,
+}) {
   const simpleQueues = queuesData?.simple_queues ?? []
   const queueTrees   = queuesData?.queue_trees ?? []
+
+  const [queueType, setQueueType] = useState(() =>
+    simpleQueues.length === 0 && queueTrees.length > 0 ? 'tree' : 'simple'
+  )
+  const [search, setSearch]       = useState('')
+
+  // Queue Modes state
+  const [modes, setModes]             = useState([])
+  const [modesLoading, setModesLoading] = useState(false)
+  const [confirmState, setConfirmState] = useState({ open: false, modeId: null })
+
+  const fetchModes = useCallback(async () => {
+    if (!deviceId) return
+    setModesLoading(true)
+    try {
+      const list = await queueModeService.list(deviceId)
+      setModes(list)
+    } catch {
+      // ignore quietly
+    } finally {
+      setModesLoading(false)
+    }
+  }, [deviceId])
+
+  useEffect(() => {
+    fetchModes()
+  }, [fetchModes])
+
+  // Switch to tree tab automatically if router has only Queue Trees
+  useEffect(() => {
+    if (simpleQueues.length === 0 && queueTrees.length > 0 && queueType === 'simple') {
+      setQueueType('tree')
+    }
+  }, [simpleQueues.length, queueTrees.length]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const activeMode = useMemo(() => modes.find(m => m.is_active) || null, [modes])
 
   // Metrics summary
   const summary = useMemo(() => {
@@ -73,6 +126,89 @@ export default function MikrotikQueuePanel({ queuesData, threshold = 90 }) {
 
   return (
     <div className="space-y-4">
+      {/* Queue Mode Switch Bar */}
+      {deviceId && (
+        <div className="rounded-2xl border border-slate-200 bg-gradient-to-r from-slate-50/90 to-white p-4 shadow-2xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <SlidersHorizontal size={16} />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-slate-900">Mode Queue Router</span>
+                  {activeMode ? (
+                    <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${getModeColor(activeMode.color).badge}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${getModeColor(activeMode.color).dot}`} />
+                      Aktif: {activeMode.name}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
+                      Belum ada mode aktif
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  {activeMode?.last_applied_at
+                    ? `Terakhir diterapkan ${timeAgo(activeMode.last_applied_at)}${activeMode.applied_by?.name ? ` oleh ${activeMode.applied_by.name}` : ''}`
+                    : 'Pilih salah satu mode untuk mengubah priority, limit-at, dan max-limit sekaligus'}
+                </p>
+              </div>
+            </div>
+
+            <Link
+              to={`/queue-modes?device=${deviceId}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition shrink-0"
+            >
+              <Settings2 size={13} />
+              Kelola Mode
+            </Link>
+          </div>
+
+          {modesLoading ? (
+            <div className="flex gap-2">
+              {[1, 2, 3].map(i => (
+                <div key={i} className="h-8 w-28 rounded-xl bg-slate-100 animate-pulse" />
+              ))}
+            </div>
+          ) : modes.length === 0 ? (
+            <div className="text-xs text-slate-500 bg-white border border-dashed border-slate-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <span>Belum ada mode queue yang dibuat untuk router ini.</span>
+              <Link
+                to={`/queue-modes?device=${deviceId}`}
+                className="font-semibold text-indigo-600 hover:text-indigo-700"
+              >
+                + Buat Mode Sekarang →
+              </Link>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              {modes.map(mode => {
+                const c = getModeColor(mode.color)
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => setConfirmState({ open: true, modeId: mode.id })}
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                      mode.is_active
+                        ? `${c.badge} ring-2 ring-offset-1 ring-slate-200 shadow-2xs`
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/40'
+                    }`}
+                    title={mode.description || `Klik untuk beralih ke mode ${mode.name}`}
+                  >
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${c.dot}`} />
+                    <span>{mode.name}</span>
+                    <span className="text-[10px] opacity-60 font-mono">({mode.items_count ?? 0})</span>
+                    {mode.is_active && <CheckCircle2 size={12} className="shrink-0" />}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Critical Overload Banner */}
       {summary.overloaded > 0 && (
         <motion.div
@@ -88,7 +224,7 @@ export default function MikrotikQueuePanel({ queuesData, threshold = 90 }) {
               Peringatan: {summary.overloaded} Antrean MikroTik Mengalami Overload / Buffer Penuh!
             </p>
             <p className="text-xs text-rose-700 mt-0.5">
-              Trafik telah mencapai ambang batas $\ge {threshold}\%$ atau terdeteksi adanya paket yang dibuang (*packet drops*). Notifikasi otomatis dikirimkan ke Telegram Bot.
+              Trafik telah mencapai ambang batas ≥ {threshold}% atau terdeteksi adanya paket yang dibuang (packet drops). Notifikasi otomatis dikirimkan ke Telegram Bot.
             </p>
           </div>
         </motion.div>
@@ -128,7 +264,7 @@ export default function MikrotikQueuePanel({ queuesData, threshold = 90 }) {
             {summary.overloaded}
           </p>
           <p className={`text-[11px] mt-0.5 ${summary.overloaded > 0 ? 'text-rose-600 font-semibold' : 'text-slate-400'}`}>
-            Beban $\ge {threshold}\%$ / Drops
+            Beban ≥ {threshold}% / Drops
           </p>
         </div>
       </div>
@@ -282,7 +418,8 @@ export default function MikrotikQueuePanel({ queuesData, threshold = 90 }) {
                 <tr>
                   <th className="py-3 px-4">Nama Tree</th>
                   <th className="py-3 px-4">Parent</th>
-                  <th className="py-3 px-4">Packet Mark</th>
+                  <th className="py-3 px-4 text-center">Priority</th>
+                  <th className="py-3 px-4">Limit-At</th>
                   <th className="py-3 px-4 w-52">Trafik / Max Limit</th>
                   <th className="py-3 px-4 text-center">Drops</th>
                   <th className="py-3 px-4 text-right">Status</th>
@@ -291,7 +428,7 @@ export default function MikrotikQueuePanel({ queuesData, threshold = 90 }) {
               <tbody className="divide-y divide-slate-100">
                 {filteredTrees.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400 italic">
+                    <td colSpan={7} className="py-8 text-center text-slate-400 italic">
                       Tidak ada Queue Tree yang ditemukan.
                     </td>
                   </tr>
@@ -337,8 +474,13 @@ export default function MikrotikQueuePanel({ queuesData, threshold = 90 }) {
                         <td className="py-3 px-4 font-mono text-slate-600">
                           {t.parent}
                         </td>
+                        <td className="py-3 px-4 text-center">
+                          <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-100 font-mono font-bold text-slate-700 text-[11px]">
+                            {t.priority ?? '8'}
+                          </span>
+                        </td>
                         <td className="py-3 px-4 font-mono text-slate-600">
-                          {t.packet_mark || <span className="text-slate-400 italic">none</span>}
+                          {t.limit_at_routeros ?? '0'}
                         </td>
                         <td className="py-3 px-4">
                           <div className="text-[11px] font-medium text-slate-700 mb-1">
@@ -366,6 +508,19 @@ export default function MikrotikQueuePanel({ queuesData, threshold = 90 }) {
             </table>
           </div>
         </div>
+      )}
+      {/* Switch Mode Confirmation Modal */}
+      {deviceId && (
+        <QueueModeConfirmModal
+          open={confirmState.open}
+          onOpenChange={(open) => setConfirmState(prev => ({ ...prev, open }))}
+          deviceId={deviceId}
+          modeId={confirmState.modeId}
+          onApplied={() => {
+            fetchModes()
+            onRefreshMetrics?.()
+          }}
+        />
       )}
     </div>
   )

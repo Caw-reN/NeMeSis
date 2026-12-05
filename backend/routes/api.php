@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\DeviceConfigController;
 use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\DeviceTypeController;
 use App\Http\Controllers\Api\MetricsController;
+use App\Http\Controllers\Api\QueueModeController;
 use App\Http\Controllers\Api\TopologyController;
 use App\Http\Controllers\Api\VpsMetricsController;
 use App\Http\Controllers\SettingController;
@@ -83,6 +84,17 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::match(['get', 'post'], 'devices/queues/check-alerts', [MetricsController::class, 'checkAllQueuesAlerts']);
     Route::get('devices/{device}/metrics/cisco',           [MetricsController::class, 'cisco']);
     Route::get('devices/{device}/metrics/vps',             [VpsMetricsController::class, 'show']);
+
+    // MikroTik Queue Modes (CRUD + Live Sync + Preview Diff + Apply)
+    Route::get('queue-modes',                                       [QueueModeController::class, 'index']);
+    Route::post('queue-modes',                                      [QueueModeController::class, 'store']);
+    Route::get('queue-modes/{mode}',                                [QueueModeController::class, 'show']);
+    Route::put('queue-modes/{mode}',                                [QueueModeController::class, 'update']);
+    Route::delete('queue-modes/{mode}',                             [QueueModeController::class, 'destroy']);
+    Route::post('queue-modes/{mode}/duplicate',                     [QueueModeController::class, 'duplicate']);
+    Route::get('devices/{device}/queue-modes/sync-live',            [QueueModeController::class, 'syncLive']);
+    Route::get('devices/{device}/queue-modes/{mode}/preview',       [QueueModeController::class, 'preview']);
+    Route::post('devices/{device}/queue-modes/{mode}/apply',        [QueueModeController::class, 'apply']);
 
     // Area Maps
     Route::apiResource('areas', \App\Http\Controllers\Api\AreaController::class);
