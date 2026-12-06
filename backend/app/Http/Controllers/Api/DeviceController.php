@@ -110,14 +110,65 @@ class DeviceController extends Controller
             $data['icon_svg'] = $this->processIconUpload($request->file('icon_file'));
         }
 
+        // Preserve existing encrypted credentials when editing other fields (name, location, etc.)
+        if (array_key_exists('credentials', $data)) {
+            $incoming = is_array($data['credentials']) ? $data['credentials'] : [];
+            $existing = $device->getDecryptedCredentials() ?? [];
+            $merged   = $existing;
+            $hasAnyCredChange = false;
+
+            foreach (['mikrotik', 'cisco'] as $vendorKey) {
+                if (empty($incoming[$vendorKey]) || !is_array($incoming[$vendorKey])) {
+                    continue;
+                }
+                $inVendor = $incoming[$vendorKey];
+                $exVendor = is_array($existing[$vendorKey] ?? null) ? $existing[$vendorKey] : [];
+
+                // Check if user actually supplied any username/password/enable_pass for this vendor
+                $secretFields = $vendorKey === 'mikrotik'
+                    ? ['api_user', 'api_pass']
+                    : ['ssh_user', 'ssh_pass', 'enable_pass'];
+
+                $vendorHasInput = false;
+                foreach ($secretFields as $field) {
+                    if (isset($inVendor[$field]) && trim((string) $inVendor[$field]) !== '') {
+                        $exVendor[$field] = trim((string) $inVendor[$field]);
+                        $vendorHasInput = true;
+                        $hasAnyCredChange = true;
+                    }
+                }
+
+                // Update port only when user provided credentials or explicitly changed port on an existing credential set
+                $portField = $vendorKey === 'mikrotik' ? 'api_port' : 'ssh_port';
+                if (isset($inVendor[$portField]) && $inVendor[$portField] !== '' && $inVendor[$portField] !== null) {
+                    $inPort = (int) $inVendor[$portField];
+                    if ($vendorHasInput || (!empty($exVendor) && isset($exVendor[$portField]) && (int) $exVendor[$portField] !== $inPort)) {
+                        $exVendor[$portField] = $inPort;
+                        $hasAnyCredChange = true;
+                    }
+                }
+
+                if (!empty($exVendor)) {
+                    $merged[$vendorKey] = $exVendor;
+                }
+            }
+
+            if ($hasAnyCredChange) {
+                $data['credentials'] = $merged;
+            } else {
+                unset($data['credentials']);
+            }
+        }
+
         $device->update($data);
 
+        $updatedFields = array_keys($data);
         DeviceLog::create([
             'device_id'  => $device->id,
             'user_id'    => $request->user()->id,
             'event_type' => 'config_change',
             'message'    => "Konfigurasi device diperbarui oleh {$request->user()->name}.",
-            'metadata'   => ['updated_fields' => array_keys($request->validated())],
+            'metadata'   => ['updated_fields' => $updatedFields],
         ]);
 
         AuditNotificationService::notify(
@@ -125,7 +176,7 @@ class DeviceController extends Controller
             'Manajemen Perangkat',
             'Edit Perangkat',
             "{$device->name}" . ($device->ip_address ? " ({$device->ip_address})" : ''),
-            'Field diubah: ' . implode(', ', array_keys($request->validated())),
+            'Field diubah: ' . implode(', ', $updatedFields),
             '✏️'
         );
 

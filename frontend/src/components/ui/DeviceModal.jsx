@@ -21,6 +21,7 @@ const EMPTY_FORM = {
 export default function DeviceModal({ open, onClose, editTarget, onSuccess }) {
   const [form, setForm] = useState(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
+  const [credsTouched, setCredsTouched] = useState(false)
 
   const [deviceTypes, setDeviceTypes] = useState([])
 
@@ -33,56 +34,91 @@ export default function DeviceModal({ open, onClose, editTarget, onSuccess }) {
 
   useEffect(() => {
     if (open) {
+      setCredsTouched(false)
       if (editTarget) {
-        setForm({ ...EMPTY_FORM, ...editTarget, has_ip: !!editTarget.ip_address, type: editTarget.type?.toLowerCase() || 'router' })
+        setForm({
+          ...EMPTY_FORM,
+          ...editTarget,
+          has_ip: !!editTarget.ip_address,
+          type: editTarget.type?.toLowerCase() || 'router',
+          credentials: {
+            mikrotik: { api_user: '', api_pass: '', api_port: 8728 },
+            cisco:    { ssh_user: '', ssh_pass: '', enable_pass: '', ssh_port: 22 },
+          },
+        })
       } else {
         setForm(EMPTY_FORM)
       }
     }
   }, [open, editTarget])
 
+  const updateCred = (vendorKey, field, val) => {
+    setCredsTouched(true)
+    setForm(f => ({
+      ...f,
+      credentials: {
+        ...f.credentials,
+        [vendorKey]: {
+          ...f.credentials?.[vendorKey],
+          [field]: val,
+        },
+      },
+    }))
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setSaving(true)
-    
-    const isMultipart = !!form.icon_file;
-    let payload = form;
+
+    // Never send untouched/blank credentials when editing an existing device
+    const cleanForm = { ...form }
+    if (editTarget && !credsTouched) {
+      delete cleanForm.credentials
+    }
+
+    const isMultipart = !!cleanForm.icon_file
+    let payload = cleanForm
 
     if (isMultipart) {
-      payload = new FormData();
-      Object.keys(form).forEach(key => {
+      payload = new FormData()
+      Object.keys(cleanForm).forEach(key => {
         if (key === 'credentials') {
-          Object.keys(form.credentials).forEach(vendor => {
-            Object.keys(form.credentials[vendor]).forEach(credKey => {
-              payload.append(`credentials[${vendor}][${credKey}]`, form.credentials[vendor][credKey]);
-            });
-          });
-        } else if (key === 'icon_file') {
-          if (form.icon_file) {
-            payload.append('icon_file', form.icon_file);
+          if (cleanForm.credentials) {
+            Object.keys(cleanForm.credentials).forEach(vendor => {
+              Object.keys(cleanForm.credentials[vendor]).forEach(credKey => {
+                const v = cleanForm.credentials[vendor][credKey]
+                if (v !== '' && v !== null && v !== undefined && !Number.isNaN(v)) {
+                  payload.append(`credentials[${vendor}][${credKey}]`, v)
+                }
+              })
+            })
           }
-        } else {
-          payload.append(key, form[key] === null ? '' : form[key]);
+        } else if (key === 'icon_file') {
+          if (cleanForm.icon_file) {
+            payload.append('icon_file', cleanForm.icon_file)
+          }
+        } else if (key !== 'has_ip' && key !== 'device_type') {
+          payload.append(key, cleanForm[key] === null ? '' : cleanForm[key])
         }
-      });
-      payload.set('snmp_enabled', form.snmp_enabled ? 1 : 0);
-      payload.set('is_active', form.is_active ? 1 : 0);
+      })
+      payload.set('snmp_enabled', cleanForm.snmp_enabled ? 1 : 0)
+      payload.set('is_active', cleanForm.is_active ? 1 : 0)
     }
-    
+
     try {
       if (editTarget) {
         if (isMultipart) {
-          payload.append('_method', 'PUT');
+          payload.append('_method', 'PUT')
           await api.post(`/api/devices/${editTarget.id}`, payload, { headers: { 'Content-Type': 'multipart/form-data' } })
         } else {
-          await devicesService.update(editTarget.id, form)
+          await devicesService.update(editTarget.id, cleanForm)
         }
         toast.success(`Device "${form.name}" updated.`)
       } else {
         if (isMultipart) {
           await api.post('/api/devices', payload, { headers: { 'Content-Type': 'multipart/form-data' } })
         } else {
-          await devicesService.create(form)
+          await devicesService.create(cleanForm)
         }
         toast.success(`Device "${form.name}" added.`)
       }
@@ -104,7 +140,7 @@ export default function DeviceModal({ open, onClose, editTarget, onSuccess }) {
       maxWidth="max-w-xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Name *" required>
             <Input value={form.name} onChange={v => setForm(f => ({ ...f, name: v }))} placeholder="Core-Router-1" required />
           </Field>
@@ -196,18 +232,25 @@ export default function DeviceModal({ open, onClose, editTarget, onSuccess }) {
         {/* ── Credential Section (vendor-specific) ── */}
         {(form.vendor === 'mikrotik' || form.vendor === 'cisco') && (
           <div className="border border-amber-200 bg-amber-50 rounded-xl p-4 space-y-3">
-            <p className="text-xs font-bold text-amber-800 uppercase tracking-wider flex items-center gap-1.5">
-              🔐 Device Credentials <span className="font-normal text-amber-600">(encrypted at rest)</span>
-            </p>
+            <div>
+              <p className="text-xs font-bold text-amber-800 uppercase tracking-wider flex items-center gap-1.5">
+                🔐 Device Credentials <span className="font-normal text-amber-600">(encrypted at rest)</span>
+              </p>
+              {editTarget && (
+                <p className="text-[11px] text-amber-700 mt-1">
+                  Kosongkan kolom kredensial jika tidak ingin mengubah username/password yang sudah tersimpan.
+                </p>
+              )}
+            </div>
 
             {form.vendor === 'mikrotik' && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Field label="API Username">
                   <Input
                     autoComplete="off"
                     value={form.credentials?.mikrotik?.api_user ?? ''}
-                    onChange={v => setForm(f => ({ ...f, credentials: { ...f.credentials, mikrotik: { ...f.credentials?.mikrotik, api_user: v } } }))}
-                    placeholder="admin"
+                    onChange={v => updateCred('mikrotik', 'api_user', v)}
+                    placeholder={editTarget ? '(tetap pakai yang lama)' : 'admin'}
                   />
                 </Field>
                 <Field label="API Password">
@@ -215,8 +258,8 @@ export default function DeviceModal({ open, onClose, editTarget, onSuccess }) {
                     type="password"
                     autoComplete="new-password"
                     value={form.credentials?.mikrotik?.api_pass ?? ''}
-                    onChange={v => setForm(f => ({ ...f, credentials: { ...f.credentials, mikrotik: { ...f.credentials?.mikrotik, api_pass: v } } }))}
-                    placeholder="••••••••"
+                    onChange={v => updateCred('mikrotik', 'api_pass', v)}
+                    placeholder={editTarget ? '(kosongkan jika tetap)' : '••••••••'}
                   />
                 </Field>
                 <Field label="API Port">
@@ -224,7 +267,7 @@ export default function DeviceModal({ open, onClose, editTarget, onSuccess }) {
                     type="number"
                     autoComplete="off"
                     value={form.credentials?.mikrotik?.api_port ?? 8728}
-                    onChange={v => setForm(f => ({ ...f, credentials: { ...f.credentials, mikrotik: { ...f.credentials?.mikrotik, api_port: parseInt(v) } } }))}
+                    onChange={v => updateCred('mikrotik', 'api_port', v ? parseInt(v, 10) : 8728)}
                     placeholder="8728"
                   />
                 </Field>
@@ -232,13 +275,13 @@ export default function DeviceModal({ open, onClose, editTarget, onSuccess }) {
             )}
 
             {form.vendor === 'cisco' && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Field label="SSH Username">
                   <Input
                     autoComplete="off"
                     value={form.credentials?.cisco?.ssh_user ?? ''}
-                    onChange={v => setForm(f => ({ ...f, credentials: { ...f.credentials, cisco: { ...f.credentials?.cisco, ssh_user: v } } }))}
-                    placeholder="admin"
+                    onChange={v => updateCred('cisco', 'ssh_user', v)}
+                    placeholder={editTarget ? '(tetap pakai yang lama)' : 'admin'}
                   />
                 </Field>
                 <Field label="SSH Password">
@@ -246,8 +289,8 @@ export default function DeviceModal({ open, onClose, editTarget, onSuccess }) {
                     type="password"
                     autoComplete="new-password"
                     value={form.credentials?.cisco?.ssh_pass ?? ''}
-                    onChange={v => setForm(f => ({ ...f, credentials: { ...f.credentials, cisco: { ...f.credentials?.cisco, ssh_pass: v } } }))}
-                    placeholder="••••••••"
+                    onChange={v => updateCred('cisco', 'ssh_pass', v)}
+                    placeholder={editTarget ? '(kosongkan jika tetap)' : '••••••••'}
                   />
                 </Field>
                 <Field label="Enable Password">
@@ -255,7 +298,7 @@ export default function DeviceModal({ open, onClose, editTarget, onSuccess }) {
                     type="password"
                     autoComplete="new-password"
                     value={form.credentials?.cisco?.enable_pass ?? ''}
-                    onChange={v => setForm(f => ({ ...f, credentials: { ...f.credentials, cisco: { ...f.credentials?.cisco, enable_pass: v } } }))}
+                    onChange={v => updateCred('cisco', 'enable_pass', v)}
                     placeholder="(optional)"
                   />
                 </Field>
@@ -264,7 +307,7 @@ export default function DeviceModal({ open, onClose, editTarget, onSuccess }) {
                     type="number"
                     autoComplete="off"
                     value={form.credentials?.cisco?.ssh_port ?? 22}
-                    onChange={v => setForm(f => ({ ...f, credentials: { ...f.credentials, cisco: { ...f.credentials?.cisco, ssh_port: parseInt(v) } } }))}
+                    onChange={v => updateCred('cisco', 'ssh_port', v ? parseInt(v, 10) : 22)}
                     placeholder="22"
                   />
                 </Field>
