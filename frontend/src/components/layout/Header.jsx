@@ -91,15 +91,15 @@ export default function Header() {
         <div className="pointer-events-auto shrink-0">
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
-              <button className="flex items-center gap-1.5 sm:gap-2 bg-white/95 backdrop-blur-md shadow-sm rounded-full pl-1.5 pr-2.5 sm:pr-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 border border-slate-200/80 transition outline-none cursor-pointer">
-                <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-zinc-900 flex items-center justify-center shadow-sm shrink-0">
-                  <User size={12} className="text-white" />
+              <button className="flex items-center gap-2 sm:gap-2.5 bg-white/95 backdrop-blur-md shadow-sm rounded-2xl p-1.5 pr-2.5 sm:pr-3 text-xs text-slate-700 hover:bg-slate-50 border border-slate-200/80 transition outline-none cursor-pointer">
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-zinc-900 flex items-center justify-center shadow-sm shrink-0">
+                  <User size={14} className="text-white" />
                 </div>
                 <span className="font-semibold text-xs max-w-[85px] sm:max-w-[120px] truncate">
                   {user?.name ?? 'User'}
                 </span>
                 {user?.role?.name && (
-                  <span className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${roleColor.badge}`}>
+                  <span className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold border ${roleColor.badge}`}>
                     <span className={`w-1.5 h-1.5 rounded-full ${roleColor.dot}`} />
                     {user.role.name}
                   </span>
