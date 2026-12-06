@@ -85,11 +85,19 @@ body {
 }
 
 /* ============================================================
-   Utility: line-clamp
+   Utility: line-clamp & mobile scrollbar hiding
    ============================================================ */
 .line-clamp-1 {
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

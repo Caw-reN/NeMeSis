@@ -71,31 +71,31 @@ export default function Header() {
 
   return (
     <>
-      <header className="absolute top-0 w-full z-30 px-4 lg:px-6 py-4 flex items-center justify-between pointer-events-none transition-all">
+      <header className="absolute top-0 w-full z-30 px-3 py-3 sm:px-4 lg:px-6 sm:py-4 flex items-center justify-between gap-2 pointer-events-none transition-all">
         {/* Left: Brand + Page Title */}
-        <div className="flex items-center gap-3 bg-white/90 backdrop-blur-md shadow-sm border border-slate-200/80 rounded-2xl pr-4 p-1.5 pointer-events-auto">
-          <div className="w-8 h-8 rounded-xl bg-zinc-900 flex items-center justify-center shadow-sm shrink-0">
-            <Zap size={16} className="text-white" />
+        <div className="flex items-center gap-2.5 sm:gap-3 bg-white/95 backdrop-blur-md shadow-sm border border-slate-200/80 rounded-2xl pr-3 sm:pr-4 p-1.5 pointer-events-auto min-w-0">
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-zinc-900 flex items-center justify-center shadow-sm shrink-0">
+            <Zap size={15} className="text-white" />
           </div>
-          <div>
-            <h1 className="font-display font-bold text-slate-900 text-sm leading-tight">
+          <div className="min-w-0">
+            <h1 className="font-display font-bold text-slate-900 text-xs sm:text-sm leading-tight truncate">
               {title}
             </h1>
-            <p className="text-[10px] text-slate-400 font-medium hidden sm:block leading-none mt-0.5">
+            <p className="text-[10px] text-slate-400 font-medium hidden sm:block leading-none mt-0.5 truncate">
               Nemesis Command Center
             </p>
           </div>
         </div>
 
         {/* Right: user dropdown */}
-        <div className="pointer-events-auto">
+        <div className="pointer-events-auto shrink-0">
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
-              <button className="flex items-center gap-2 bg-white shadow-sm rounded-full pl-1.5 pr-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 border border-slate-200/80 transition outline-none cursor-pointer">
-                <div className="w-7 h-7 rounded-full bg-zinc-900 flex items-center justify-center shadow-sm">
-                  <User size={13} className="text-white" />
+              <button className="flex items-center gap-1.5 sm:gap-2 bg-white/95 backdrop-blur-md shadow-sm rounded-full pl-1.5 pr-2.5 sm:pr-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 border border-slate-200/80 transition outline-none cursor-pointer">
+                <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-zinc-900 flex items-center justify-center shadow-sm shrink-0">
+                  <User size={12} className="text-white" />
                 </div>
-                <span className="font-semibold text-xs max-w-[115px] truncate">
+                <span className="font-semibold text-xs max-w-[85px] sm:max-w-[120px] truncate">
                   {user?.name ?? 'User'}
                 </span>
                 {user?.role?.name && (

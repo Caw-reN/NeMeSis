@@ -169,7 +169,7 @@ export default function UsersManagementTab({ rolesVersion = 0 }) {
   return (
     <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
       {/* Header Bar */}
-      <div className="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
+      <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/70">
         <div>
           <h2 className="text-base font-bold text-slate-900">Daftar Akun User</h2>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -177,30 +177,30 @@ export default function UsersManagementTab({ rolesVersion = 0 }) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="relative">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-52">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari nama / username..."
-              className="h-9 pl-8 pr-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-zinc-400 w-52"
+              className="w-full h-9 pl-8 pr-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-zinc-400"
             />
           </div>
 
           <button
             type="button"
             onClick={openCreate}
-            className="h-9 inline-flex items-center gap-1.5 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-medium shadow-sm transition cursor-pointer"
+            className="h-9 inline-flex items-center gap-1.5 px-3.5 sm:px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs sm:text-sm font-medium shadow-sm transition cursor-pointer shrink-0"
           >
             <Plus size={15} />
-            <span>Tambah User</span>
+            <span>Tambah<span className="hidden sm:inline"> User</span></span>
           </button>
         </div>
       </div>
 
-      {/* Table */}
+      {/* Table (Desktop) + Card List (Mobile) */}
       {loading ? (
         <div className="p-12 flex justify-center"><Spinner /></div>
       ) : filteredUsers.length === 0 ? (
@@ -208,7 +208,95 @@ export default function UsersManagementTab({ rolesVersion = 0 }) {
           {search ? 'Tidak ada user yang cocok dengan pencarian.' : 'Belum ada akun user.'}
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <>
+          {/* Mobile Card List */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {filteredUsers.map((u) => {
+              const isSelf = u.id === currentUser?.id
+              const rc = getRoleColor(u.role?.color)
+              return (
+                <div key={u.id} className={`p-3.5 space-y-2.5 ${!u.is_active ? 'opacity-65 bg-slate-50/50' : ''}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold text-xs shrink-0 ${
+                        u.is_active ? 'bg-zinc-900 text-white' : 'bg-slate-200 text-slate-500'
+                      }`}>
+                        {(u.name || u.username || 'U').slice(0, 2).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-sm text-slate-900 truncate">{u.name}</span>
+                          {isSelf && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 shrink-0">
+                              Anda
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs font-mono text-slate-400 truncate">@{u.username}</p>
+                      </div>
+                    </div>
+
+                    <div className="inline-flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(u)}
+                        className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
+                        title="Edit User"
+                      >
+                        <Edit2 size={15} />
+                      </button>
+                      {!isSelf && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleActive(u)}
+                            className={`p-2 rounded-lg cursor-pointer ${u.is_active ? 'text-amber-600 hover:bg-amber-50' : 'text-emerald-600 hover:bg-emerald-50'}`}
+                            title={u.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                          >
+                            <Power size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(u)}
+                            className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                            title="Hapus User"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {u.role && (
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${rc.badge}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${rc.dot}`} />
+                        {u.role.name}
+                      </span>
+                    )}
+                    {u.is_active ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <UserCheck size={11} /> Aktif
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                        <UserX size={11} /> Nonaktif
+                      </span>
+                    )}
+                    {u.last_login_at && (
+                      <span className="text-[11px] text-slate-400 ml-auto tabular-nums">
+                        {u.last_login_at}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600 bg-slate-100/90">
@@ -323,7 +411,8 @@ export default function UsersManagementTab({ rolesVersion = 0 }) {
               })}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
 
       {/* Create / Edit User Modal */}

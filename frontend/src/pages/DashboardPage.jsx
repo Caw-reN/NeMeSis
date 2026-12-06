@@ -80,13 +80,13 @@ function formatMemShort(usedMb, totalMb) {
 function CompactGauge({ icon, label, pct, detail }) {
   const safePct = Math.max(0, Math.min(100, Number(pct) || 0))
   return (
-    <div className="bg-white rounded-lg border border-slate-200/70 px-2.5 py-1.5 min-w-0">
-      <div className="flex items-center justify-between gap-1 text-[11px] mb-1">
-        <span className="inline-flex items-center gap-1 text-slate-500 font-medium">
+    <div className="bg-white rounded-lg border border-slate-200/70 px-2 sm:px-2.5 py-1.5 min-w-0">
+      <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] mb-1">
+        <span className="inline-flex items-center gap-1 text-slate-500 font-medium truncate">
           {icon}
           <span>{label}</span>
         </span>
-        <span className={`font-bold tabular-nums ${getUsageTextColor(safePct)}`}>
+        <span className={`font-bold tabular-nums shrink-0 ${getUsageTextColor(safePct)}`}>
           {safePct}%
         </span>
       </div>
@@ -97,7 +97,7 @@ function CompactGauge({ icon, label, pct, detail }) {
         />
       </div>
       {detail && (
-        <p className="text-[10px] text-slate-400 mt-1 tabular-nums truncate">{detail}</p>
+        <p className="text-[9px] sm:text-[10px] text-slate-400 mt-1 tabular-nums truncate">{detail}</p>
       )}
     </div>
   )
@@ -197,7 +197,7 @@ export default function DashboardPage() {
       )}
 
       {/* ROW 1: 5 Compact KPI Cards */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
         <StatCard
           compact
           index={0}
@@ -284,6 +284,7 @@ export default function DashboardPage() {
               : 'Menunggu scan'
           }
           loading={loading}
+          className="col-span-2 sm:col-span-1"
         />
       </section>
 
@@ -363,7 +364,7 @@ export default function DashboardPage() {
                   </div>
 
                   {srv.has_metrics ? (
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                       <CompactGauge
                         icon={<Cpu size={11} />}
                         label="CPU"
@@ -476,7 +477,7 @@ export default function DashboardPage() {
         {/* LEFT (7 cols): Tabbed Alerts & Config Activity Feed */}
         <section className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div className="inline-flex items-center h-9 bg-slate-100 p-1 rounded-xl border border-slate-200/80 gap-0.5">
+            <div className="inline-flex items-center h-9 bg-slate-100 p-1 rounded-xl border border-slate-200/80 gap-0.5 max-w-full overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => setFeedTab('alerts')}

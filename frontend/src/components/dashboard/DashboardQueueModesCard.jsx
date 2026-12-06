@@ -55,33 +55,45 @@ export default function DashboardQueueModesCard({
           return (
             <div
               key={router.id}
-              className="px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5"
+              className="px-3.5 sm:px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-4"
             >
-              {/* Left: Label + Router Identity */}
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="p-2 rounded-xl bg-zinc-100 text-zinc-800 shrink-0">
-                  <Sliders size={16} />
+              {/* Top/Left: Label + Router Identity + Mobile Manage Link */}
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="p-1.5 sm:p-2 rounded-xl bg-zinc-100 text-zinc-800 shrink-0">
+                    <Sliders size={15} />
+                  </div>
+                  <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
+                    <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Mode Queue
+                    </span>
+                    <span className="text-slate-300">·</span>
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        router.status === 'up' ? 'bg-emerald-500' : 'bg-rose-500'
+                      }`}
+                    />
+                    <Link
+                      to={`/devices/${router.id}?tab=queue_modes`}
+                      className="text-xs sm:text-sm font-bold text-slate-900 hover:underline truncate"
+                    >
+                      {router.name}
+                    </Link>
+                    <span className="hidden sm:inline text-xs font-mono text-slate-400">
+                      {router.ip_address}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap min-w-0">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Mode Queue
-                  </span>
-                  <span className="text-slate-300">·</span>
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      router.status === 'up' ? 'bg-emerald-500' : 'bg-rose-500'
-                    }`}
-                  />
+
+                {canManage && (
                   <Link
                     to={`/devices/${router.id}?tab=queue_modes`}
-                    className="text-sm font-bold text-slate-900 hover:underline truncate"
+                    className="lg:hidden h-8 inline-flex items-center gap-1 px-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition-colors shrink-0"
                   >
-                    {router.name}
+                    <span>Kelola</span>
+                    <ExternalLink size={11} />
                   </Link>
-                  <span className="hidden sm:inline text-xs font-mono text-slate-400">
-                    {router.ip_address}
-                  </span>
-                </div>
+                )}
               </div>
 
               {/* Middle: Quick-Switch Mode Pills */}
@@ -136,8 +148,8 @@ export default function DashboardQueueModesCard({
                 )}
               </div>
 
-              {/* Right: Last Applied + Manage Link */}
-              <div className="flex items-center gap-3 ml-auto shrink-0">
+              {/* Right (desktop): Last Applied + Manage Link */}
+              <div className="hidden lg:flex items-center gap-3 ml-auto shrink-0">
                 {active?.last_applied_at && (
                   <span
                     className="hidden xl:inline-flex items-center gap-1 text-xs text-slate-400"

@@ -96,14 +96,14 @@ export default function DeviceDetailPage() {
       </button>
 
       {/* Header card */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-        <div className="flex items-start gap-4 flex-wrap">
-          <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center shrink-0">
-            <DeviceTypeIcon type={device.type} size={26} className="text-slate-600" />
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6">
+        <div className="flex items-start gap-3 sm:gap-4 flex-wrap">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-slate-100 flex items-center justify-center shrink-0">
+            <DeviceTypeIcon type={device.type} size={24} className="text-slate-600" />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-3 flex-wrap">
-              <h1 className="font-display font-bold text-slate-900 text-2xl">{device.name}</h1>
+            <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap">
+              <h1 className="font-display font-bold text-slate-900 text-xl sm:text-2xl truncate">{device.name}</h1>
               <StatusBadge status={device.status} size="lg" />
             </div>
             {device.ip_address ? (
@@ -119,7 +119,7 @@ export default function DeviceDetailPage() {
             ) : (
               <p className="text-slate-500 font-mono text-sm mt-0.5">No IP</p>
             )}
-            <div className="flex flex-wrap gap-4 mt-3 text-sm text-slate-500">
+            <div className="flex flex-wrap gap-x-4 gap-y-2 mt-3 text-xs sm:text-sm text-slate-500">
               <Info label="Type"    value={typeLabel(device.type)} />
               <Info label="Vendor"  value={vendorLabel(device.vendor)} />
               {device.location  && <Info label="Location" value={device.location} />}
@@ -127,16 +127,16 @@ export default function DeviceDetailPage() {
               <Info label="Last Seen" value={timeAgo(device.last_seen_at)} />
             </div>
             {device.description && (
-              <p className="mt-3 text-sm text-slate-500 bg-slate-50 rounded-xl px-4 py-2 border border-slate-100">
+              <p className="mt-3 text-xs sm:text-sm text-slate-500 bg-slate-50 rounded-xl px-3.5 py-2 border border-slate-100">
                 {device.description}
               </p>
             )}
           </div>
           {hasMetrics && device.vendor !== 'server' && canCritical && (
-            <div className="flex shrink-0">
+            <div className="flex shrink-0 w-full sm:w-auto">
               <button
                 onClick={() => setRebootModalOpen(true)}
-                className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition border border-rose-100 cursor-pointer"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition border border-rose-100 cursor-pointer"
               >
                 Reboot Device
               </button>
@@ -146,7 +146,7 @@ export default function DeviceDetailPage() {
       </div>
 
       {/* Tab navigation */}
-      <div className="flex gap-1 bg-slate-100 rounded-xl p-1 w-fit">
+      <div className="flex gap-1 bg-slate-100 rounded-xl p-1 w-fit max-w-full overflow-x-auto no-scrollbar">
         {TABS.map(t => {
           if ((t.id === 'monitoring' || t.id === 'terminal') && !hasMetrics) return null
           // Terminal only works for Mikrotik/Cisco (SSH), not for Linux/VPS (SNMP), and requires critical permission

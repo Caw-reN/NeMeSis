@@ -16,13 +16,13 @@ export default function AppLayout() {
   const isFullBleed = pathname === '/topology'
 
   return (
-    <div className="h-screen bg-slate-50 relative overflow-hidden">
+    <div className="h-[100dvh] bg-slate-50 relative overflow-hidden">
       {/* Floating header - absolutely positioned, does not take flow space */}
       <Header />
 
       {/* Main content area - fills full screen */}
       <main className={`absolute inset-0 w-full h-full overflow-y-auto overflow-x-hidden${
-        isFullBleed ? '' : ' p-4 lg:p-6 pt-24 lg:pt-24 pb-28 lg:pb-28'
+        isFullBleed ? '' : ' px-3 py-3 sm:p-4 lg:p-6 pt-20 sm:pt-24 pb-24 sm:pb-28'
       }`}>
         <Outlet />
       </main>

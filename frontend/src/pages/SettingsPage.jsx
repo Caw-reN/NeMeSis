@@ -197,7 +197,7 @@ export default function SettingsPage() {
           </p>
         </div>
 
-        <div className="inline-flex items-center h-10 bg-white p-1 rounded-xl border border-slate-200 shadow-sm gap-1">
+        <div className="inline-flex items-center h-10 bg-white p-1 rounded-xl border border-slate-200 shadow-sm gap-1 w-full sm:w-auto overflow-x-auto no-scrollbar">
           {availableTabs.map((t) => {
             const Icon = t.icon
             const isActive = activeTab === t.id
@@ -206,13 +206,13 @@ export default function SettingsPage() {
                 key={t.id}
                 type="button"
                 onClick={() => setActiveTab(t.id)}
-                className={`h-8 inline-flex items-center gap-1.5 px-3.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                className={`h-8 inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap flex-1 sm:flex-initial ${
                   isActive
                     ? 'bg-zinc-900 text-white shadow-sm'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
-                <Icon size={14} />
+                <Icon size={14} className="shrink-0" />
                 <span>{t.label}</span>
               </button>
             )
@@ -224,7 +224,7 @@ export default function SettingsPage() {
       {activeTab === 'general' && canManageSettings && (
         <div className="space-y-5">
           {/* Telegram & Alert Settings */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6">
             <h2 className="text-base font-bold text-slate-900 mb-1">
               Notifikasi Telegram & Parameter Monitoring
             </h2>

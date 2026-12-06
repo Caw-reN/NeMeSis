@@ -219,17 +219,17 @@ export default function DevicesPage() {
             <button
               type="button"
               onClick={openAdd}
-              className="h-9 inline-flex items-center gap-1.5 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs sm:text-sm font-medium shadow-sm transition cursor-pointer"
+              className="h-9 inline-flex items-center gap-1.5 px-3.5 sm:px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs sm:text-sm font-medium shadow-sm transition cursor-pointer"
             >
               <Plus size={15} />
-              <span>Tambah Perangkat</span>
+              <span>Tambah<span className="hidden sm:inline"> Perangkat</span></span>
             </button>
           )}
         </div>
       </div>
 
       {/* Row 1: 4 Compact Clickable KPI Cards (matches Dashboard StatCard style) */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
         <StatCard
           compact
           index={0}
@@ -290,10 +290,10 @@ export default function DevicesPage() {
       </section>
 
       {/* Row 2: Unified Compact Filter & View Toolbar (all h-9) */}
-      <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
+      <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-2.5 sm:p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           {/* Role Segmented Pills */}
-          <div className="inline-flex items-center h-9 bg-slate-100 p-1 rounded-xl border border-slate-200/80 gap-0.5">
+          <div className="inline-flex items-center h-9 bg-slate-100 p-1 rounded-xl border border-slate-200/80 gap-0.5 max-w-full overflow-x-auto no-scrollbar">
             {[
               { id: 'all',            label: 'Semua',          count: metrics.total },
               { id: 'infrastructure', label: 'Infrastructure', count: metrics.infrastructure },
@@ -305,7 +305,7 @@ export default function DevicesPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setRoleFilter(tab.id)}
-                  className={`h-7 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  className={`h-7 inline-flex items-center gap-1.5 px-2.5 sm:px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     active
                       ? 'bg-zinc-900 text-white shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
@@ -323,9 +323,9 @@ export default function DevicesPage() {
           </div>
 
           {/* Status Segmented Pills */}
-          <div className="inline-flex items-center h-9 bg-slate-100 p-1 rounded-xl border border-slate-200/80 gap-0.5">
+          <div className="inline-flex items-center h-9 bg-slate-100 p-1 rounded-xl border border-slate-200/80 gap-0.5 max-w-full overflow-x-auto no-scrollbar">
             {[
-              { id: 'all',  label: 'Semua Status' },
+              { id: 'all',  label: 'Semua' },
               { id: 'up',   label: 'UP',   dot: 'bg-emerald-500' },
               { id: 'down', label: 'DOWN', dot: 'bg-rose-500' },
             ].map(st => {
@@ -335,7 +335,7 @@ export default function DevicesPage() {
                   key={st.id}
                   type="button"
                   onClick={() => setStatusFilter(st.id)}
-                  className={`h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  className={`h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     active
                       ? 'bg-zinc-900 text-white shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
@@ -349,9 +349,9 @@ export default function DevicesPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
+        <div className="flex items-center gap-2 w-full lg:w-auto justify-end">
           {/* Search Input */}
-          <div className="relative flex-1 sm:w-60">
+          <div className="relative flex-1 lg:w-60 min-w-0">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"

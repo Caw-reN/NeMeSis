@@ -514,7 +514,7 @@ export default function DashboardTrafficWidget({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap w-full sm:w-auto">
             {/* Router selector (shown if multiple MikroTik routers exist) */}
             {routers.length > 1 && (
               <CustomDropdown
@@ -525,7 +525,7 @@ export default function DashboardTrafficWidget({
                   setSelectedIface('')
                 }}
                 placeholder="Pilih router..."
-                buttonClassName="max-w-[160px]"
+                buttonClassName="w-full sm:w-auto sm:max-w-[160px]"
                 menuWidthClass="w-56"
               />
             )}
@@ -544,7 +544,7 @@ export default function DashboardTrafficWidget({
               searchable
               searchPlaceholder="Cari interface..."
               mono
-              buttonClassName="min-w-[140px] max-w-[190px]"
+              buttonClassName="min-w-[130px] max-w-[180px] flex-1 sm:flex-initial"
               menuWidthClass="w-64"
             />
 
@@ -555,7 +555,7 @@ export default function DashboardTrafficWidget({
                   key={r.id}
                   type="button"
                   onClick={() => handleRangeChange(r.id)}
-                  className={`h-7 px-3 rounded-lg text-xs font-medium inline-flex items-center justify-center transition-all cursor-pointer ${
+                  className={`h-7 px-2.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-medium inline-flex items-center justify-center transition-all cursor-pointer whitespace-nowrap ${
                     range === r.id
                       ? 'bg-zinc-900 text-white shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
