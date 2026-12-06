@@ -46,10 +46,56 @@ class AuthController extends Controller
 
         $token = $user->createToken('nms-api-token')->plainTextToken;
 
+        $forwardedFor = $request->header('X-Forwarded-For');
+        $clientIp = $forwardedFor
+            ? trim(explode(',', $forwardedFor)[0])
+            : ($request->ip() ?: 'unknown');
+        $deviceInfo = $this->summarizeUserAgent((string) $request->userAgent());
+
+        AuditNotificationService::notify(
+            $user,
+            'Autentikasi',
+            'Login Berhasil',
+            $clientIp,
+            "Perangkat: {$deviceInfo}",
+            '🔑'
+        );
+
         return response()->json([
             'token' => $token,
             'user'  => $user->toAuthPayload(),
         ]);
+    }
+
+    /**
+     * Extract a concise, readable browser/OS summary from the User-Agent string.
+     */
+    private function summarizeUserAgent(string $ua): string
+    {
+        if (trim($ua) === '') {
+            return 'Unknown Device';
+        }
+
+        $browser = match (true) {
+            str_contains($ua, 'Edg/')     => 'Edge',
+            str_contains($ua, 'OPR/') || str_contains($ua, 'Opera') => 'Opera',
+            str_contains($ua, 'Chrome/')  => 'Chrome',
+            str_contains($ua, 'Firefox/') => 'Firefox',
+            str_contains($ua, 'Safari/')  => 'Safari',
+            default                       => 'Browser/API',
+        };
+
+        $os = match (true) {
+            str_contains($ua, 'Android')   => 'Android',
+            str_contains($ua, 'iPhone')    => 'iPhone (iOS)',
+            str_contains($ua, 'iPad')      => 'iPad (iOS)',
+            str_contains($ua, 'Windows')   => 'Windows',
+            str_contains($ua, 'Macintosh') => 'macOS',
+            str_contains($ua, 'Linux')     => 'Linux',
+            default                        => 'Unknown OS',
+        };
+
+        return "{$browser} · {$os}";
     }
 
     /**
