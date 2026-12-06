@@ -1,25 +1,26 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Zap, Eye, EyeOff, ArrowRight } from 'lucide-react'
+import { Zap, Eye, EyeOff, ArrowRight, User } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { toast }   from '../utils/toast'
+import { toast } from '../utils/toast'
 
 export default function LoginPage() {
-  const { login }     = useAuth()
-  const navigate      = useNavigate()
-  const [form, setForm]       = useState({ password: '' })
+  const { login } = useAuth()
+  const navigate  = useNavigate()
+  const [form, setForm]       = useState({ username: '', password: '' })
   const [showPwd, setShowPwd] = useState(false)
   const [loading, setLoading] = useState(false)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!form.password) return
+    const uname = form.username.trim()
+    if (!uname || !form.password) return
 
     setLoading(true)
     try {
-      await login('admin@nms.local', form.password)
-      toast.success('Welcome back! Redirecting...')
+      const res = await login(uname, form.password)
+      toast.success(`Selamat datang, ${res.user?.name || uname}!`)
       navigate('/dashboard')
     } catch {
       // Error toast is handled by Axios interceptor
@@ -45,19 +46,39 @@ export default function LoginPage() {
         {/* Card */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xl p-8">
           {/* Logo */}
-          <div className="flex items-center gap-3 mb-8">
-            <div className="w-10 h-10 rounded-xl bg-zinc-900 flex items-center justify-center">
+          <div className="flex items-center gap-3 mb-7">
+            <div className="w-10 h-10 rounded-xl bg-zinc-900 flex items-center justify-center shadow-sm">
               <Zap size={18} className="text-white" />
             </div>
             <div>
-              <p className="font-display font-bold text-slate-900 text-base leading-none">
-                Network Command Center
+              <p className="font-display font-bold text-slate-900 text-lg leading-none tracking-tight">
+                Nemesis
               </p>
-              <p className="text-xs text-slate-400 mt-0.5">Sign in to continue</p>
+              <p className="text-xs text-slate-400 mt-1">Network Command Center · Masuk untuk melanjutkan</p>
             </div>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Username */}
+            <div>
+              <label htmlFor="username" className="block text-sm font-medium text-slate-700 mb-1.5">
+                Username
+              </label>
+              <div className="relative">
+                <User size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  id="username"
+                  type="text"
+                  autoComplete="username"
+                  autoFocus
+                  required
+                  value={form.username}
+                  onChange={e => setForm(f => ({ ...f, username: e.target.value }))}
+                  placeholder="admin"
+                  className="w-full pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-zinc-900/15 focus:border-zinc-400 focus:bg-white transition"
+                />
+              </div>
+            </div>
 
             {/* Password */}
             <div>
@@ -73,12 +94,12 @@ export default function LoginPage() {
                   value={form.password}
                   onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
                   placeholder="••••••••"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition pr-10"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-zinc-900/15 focus:border-zinc-400 focus:bg-white transition pr-10"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPwd(v => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition cursor-pointer"
                 >
                   {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
@@ -89,20 +110,19 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 bg-zinc-900 hover:bg-zinc-700 text-white text-sm font-semibold py-2.5 px-4 rounded-xl transition-all duration-150 disabled:opacity-60 disabled:cursor-not-allowed mt-2"
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition-all disabled:opacity-60 disabled:cursor-not-allowed mt-2 cursor-pointer"
             >
               {loading ? (
-                <span className="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
               ) : (
-                <>Sign In <ArrowRight size={15} /></>
+                <>
+                  <span>Sign in</span>
+                  <ArrowRight size={15} />
+                </>
               )}
             </button>
           </form>
         </div>
-
-        <p className="text-center text-xs text-slate-400 mt-4">
-          NMS - Network Command Center v0.2.0
-        </p>
       </motion.div>
     </div>
   )

@@ -12,30 +12,35 @@ import { motion } from 'framer-motion'
  *   sub      - Optional subtitle below value
  *   index    - For staggered animation delay
  */
-export default function StatCard({ label, value, icon, accent = 'bg-slate-100', iconColor = 'text-slate-500', sub, index = 0, loading = false }) {
+export default function StatCard({ label, value, icon, accent = 'bg-slate-100', iconColor = 'text-slate-500', sub, index = 0, loading = false, onClick, className = '', compact = false }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 16 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, delay: index * 0.07, ease: 'easeOut' }}
-      className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex items-start gap-4"
+      transition={{ duration: 0.2, delay: index * 0.05, ease: 'easeOut' }}
+      onClick={onClick}
+      className={`bg-white rounded-2xl border border-slate-200 shadow-sm ${
+        compact ? 'p-3.5 gap-3' : 'p-5 gap-4'
+      } flex items-center ${
+        onClick ? 'cursor-pointer hover:border-slate-300 hover:shadow-md transition-all' : ''
+      } ${className}`}
     >
       {/* Icon */}
-      <div className={`flex-none rounded-xl p-3 ${accent}`}>
+      <div className={`flex-none rounded-xl ${compact ? 'p-2.5' : 'p-3'} ${accent}`}>
         <span className={iconColor}>{icon}</span>
       </div>
 
       {/* Content */}
-      <div className="min-w-0">
-        <p className="text-sm text-slate-500 font-medium">{label}</p>
+      <div className="min-w-0 flex-1">
+        <p className={`${compact ? 'text-xs' : 'text-sm'} text-slate-500 font-medium truncate`}>{label}</p>
         {loading ? (
-          <div className="h-9 w-16 bg-slate-200 animate-pulse rounded-md mt-1 mb-1"></div>
+          <div className={`${compact ? 'h-7 w-14' : 'h-9 w-16'} bg-slate-200 animate-pulse rounded-md mt-1 mb-0.5`}></div>
         ) : (
-          <p className="font-display text-3xl font-extrabold text-slate-900 leading-tight mt-0.5">
+          <p className={`font-display ${compact ? 'text-2xl' : 'text-3xl'} font-extrabold text-slate-900 leading-tight mt-0.5 tabular-nums truncate`}>
             {value ?? '-'}
           </p>
         )}
-        {sub && <p className="text-xs text-slate-400 mt-1">{sub}</p>}
+        {sub && <p className="text-[11px] text-slate-400 mt-0.5 truncate">{sub}</p>}
       </div>
     </motion.div>
   )

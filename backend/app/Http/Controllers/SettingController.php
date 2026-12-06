@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\AuditNotificationService;
 use Illuminate\Http\Request;
 
 class SettingController extends Controller
@@ -20,6 +21,17 @@ class SettingController extends Controller
                 ['value' => $value]
             );
         }
+
+        $changedKeys = array_keys($settings);
+        AuditNotificationService::notify(
+            $request->user(),
+            'Pengaturan Sistem',
+            'Update Settings NMS',
+            'System Settings',
+            'Parameter diubah: ' . implode(', ', $changedKeys),
+            '⚙️'
+        );
+
         return response()->json(['message' => 'Settings updated successfully']);
     }
 }

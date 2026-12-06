@@ -7,6 +7,7 @@ use App\Models\Device;
 use App\Models\DeviceLog;
 use App\Models\MikrotikQueueMode;
 use App\Models\MikrotikQueueModeItem;
+use App\Services\AuditNotificationService;
 use App\Services\DeviceCredentialService;
 use App\Services\MikrotikQueueService;
 use App\Services\MikrotikService;
@@ -112,6 +113,15 @@ class QueueModeController extends Controller
         $mode->load(['device:id,name,ip_address,vendor,status', 'appliedBy:id,name', 'items']);
         $mode->loadCount('items');
 
+        AuditNotificationService::notify(
+            $request->user(),
+            'MikroTik Queue Mode',
+            'Buat Profil Mode Queue Baru',
+            "{$device->name} ({$device->ip_address})",
+            "Mode '{$mode->name}' dibuat ({$mode->items_count} item queue).",
+            '🎛️'
+        );
+
         return response()->json([
             'message' => "Mode '{$mode->name}' berhasil dibuat.",
             'mode'    => $mode,
@@ -157,6 +167,15 @@ class QueueModeController extends Controller
         $mode->load(['device:id,name,ip_address,vendor,status', 'appliedBy:id,name', 'items']);
         $mode->loadCount('items');
 
+        AuditNotificationService::notify(
+            $request->user(),
+            'MikroTik Queue Mode',
+            'Edit Profil Mode Queue',
+            "{$mode->device?->name} ({$mode->device?->ip_address})",
+            "Mode '{$mode->name}' diperbarui ({$mode->items_count} item queue).",
+            '✏️'
+        );
+
         return response()->json([
             'message' => "Mode '{$mode->name}' berhasil diperbarui.",
             'mode'    => $mode,
@@ -166,10 +185,21 @@ class QueueModeController extends Controller
     /**
      * DELETE /api/queue-modes/{mode}
      */
-    public function destroy(MikrotikQueueMode $mode): JsonResponse
+    public function destroy(Request $request, MikrotikQueueMode $mode): JsonResponse
     {
-        $name = $mode->name;
+        $mode->loadMissing('device:id,name,ip_address');
+        $name   = $mode->name;
+        $target = $mode->device ? "{$mode->device->name} ({$mode->device->ip_address})" : null;
         $mode->delete();
+
+        AuditNotificationService::notify(
+            $request->user(),
+            'MikroTik Queue Mode',
+            'Hapus Profil Mode Queue',
+            $target,
+            "Mode '{$name}' dihapus.",
+            '🗑️'
+        );
 
         return response()->json([
             'message' => "Mode '{$name}' berhasil dihapus.",
@@ -223,6 +253,15 @@ class QueueModeController extends Controller
 
         $clone->load(['device:id,name,ip_address,vendor,status', 'appliedBy:id,name', 'items']);
         $clone->loadCount('items');
+
+        AuditNotificationService::notify(
+            $request->user(),
+            'MikroTik Queue Mode',
+            'Duplikasi Profil Mode Queue',
+            "{$clone->device?->name} ({$clone->device?->ip_address})",
+            "Mode '{$mode->name}' diduplikasi menjadi '{$clone->name}'.",
+            '📋'
+        );
 
         return response()->json([
             'message' => "Mode berhasil diduplikat menjadi '{$clone->name}'.",
@@ -550,7 +589,11 @@ class QueueModeController extends Controller
             ],
         ]);
 
-        // Send concise Telegram notification (WIB)
+        // Send concise Telegram notification (WIB) with full actor identity
+        $user?->loadMissing('role');
+        $actorLabel = $userName
+            . ($user?->username ? " (@{$user->username})" : '')
+            . ($user?->role?->name ? " · {$user->role->name}" : '');
         $timeStr = $nowWib->format('Y-m-d H:i:s') . ' WIB';
         $modeLine = $prevName && $prevName !== $mode->name
             ? "🔄 *Perubahan Mode:* `{$prevName}` ➔ *{$mode->name}*\n"
@@ -559,7 +602,7 @@ class QueueModeController extends Controller
         $tgMsg = "🎛 *[QUEUE MODE SWITCH] MIKROTIK* 🎛\n\n"
             . "🖥 *Router:* {$device->name} (`{$device->ip_address}`)\n"
             . $modeLine
-            . "👤 *Oleh:* {$userName}\n\n"
+            . "👤 *Pelaku:* {$actorLabel}\n\n"
             . "📊 *Ringkasan Penerapan:*\n"
             . "• Diperbarui: *" . count($updatedNames) . "* queue\n"
             . "• Sudah sesuai: *" . count($unchangedNames) . "* queue\n";
@@ -589,6 +632,109 @@ class QueueModeController extends Controller
                 'missing'         => $missingNames,
                 'failed'          => $failedItems,
                 'applied_at'      => $nowWib->toIso8601String(),
+            ],
+        ]);
+    }
+
+    /**
+     * POST /api/devices/{device}/queues/update
+     * Directly edit a single Queue Tree or Simple Queue entry on the MikroTik router.
+     */
+    public function updateSingleQueue(Request $request, Device $device): JsonResponse
+    {
+        $guard = $this->validateMikrotikDevice($device);
+        if ($guard instanceof JsonResponse) {
+            return $guard;
+        }
+        $creds = $guard;
+
+        $validated = $request->validate([
+            'queue_type' => ['required', Rule::in(['tree', 'simple'])],
+            'queue_name' => ['required', 'string', 'max:150'],
+            'priority'   => ['required', 'string', 'max:16'],
+            'limit_at'   => ['required', 'string', 'max:50'],
+            'max_limit'  => ['required', 'string', 'max:50'],
+            'disabled'   => ['nullable', 'boolean'],
+        ]);
+
+        $type      = $validated['queue_type'];
+        $name      = trim($validated['queue_name']);
+        $priority  = $this->queueService->normalizePriorityInput($validated['priority'], $type);
+        $limitAt   = $this->queueService->normalizeRouterOsRateInput($validated['limit_at'], $type);
+        $maxLimit  = $this->queueService->normalizeRouterOsRateInput($validated['max_limit'], $type);
+        $disabled  = array_key_exists('disabled', $validated) && $validated['disabled'] !== null
+            ? (bool)$validated['disabled']
+            : null;
+
+        $service = new MikrotikService($device->ip_address, $creds['api_port'], 8);
+
+        try {
+            $service->connect($creds['api_user'], $creds['api_pass']);
+            $liveMap = $this->fetchLiveQueueMap($service);
+            $live = $liveMap["{$type}:{$name}"] ?? null;
+
+            if (!$live || empty($live['id'])) {
+                $service->disconnect();
+                return response()->json([
+                    'error' => "Queue '{$name}' tidak ditemukan di router MikroTik.",
+                ], 404);
+            }
+
+            if ($type === 'tree') {
+                $service->updateQueueTree($live['id'], $priority, $limitAt, $maxLimit, $disabled);
+            } else {
+                $service->updateSimpleQueue($live['id'], $priority, $limitAt, $maxLimit, $disabled);
+            }
+
+            $service->disconnect();
+        } catch (\Throwable $e) {
+            $service->disconnect();
+            return response()->json([
+                'error'   => "Gagal memperbarui queue '{$name}' di router MikroTik.",
+                'details' => $e->getMessage(),
+            ], 503);
+        }
+
+        $user = $request->user();
+        $userName = $user?->name ?? 'Admin';
+        $typeLabel = $type === 'tree' ? 'Queue Tree' : 'Simple Queue';
+        $stateNote = $disabled === null ? '' : ($disabled ? ' [Disabled]' : ' [Enabled]');
+
+        DeviceLog::create([
+            'device_id'  => $device->id,
+            'user_id'    => $user?->id,
+            'event_type' => 'config_change',
+            'message'    => "{$typeLabel} '{$name}' diubah oleh {$userName}: Priority={$priority}, Limit-At={$limitAt}, Max-Limit={$maxLimit}{$stateNote}",
+            'metadata'   => [
+                'action'     => 'queue_single_edit',
+                'type'       => 'queue_single_edit',
+                'queue_type' => $type,
+                'queue_name' => $name,
+                'priority'   => $priority,
+                'limit_at'   => $limitAt,
+                'max_limit'  => $maxLimit,
+                'disabled'   => $disabled,
+            ],
+        ]);
+
+        AuditNotificationService::notify(
+            $user,
+            'MikroTik Queue',
+            "Edit {$typeLabel}",
+            "{$device->name} ({$device->ip_address})",
+            "Queue '{$name}': Priority={$priority}, Limit-At={$limitAt}, Max-Limit={$maxLimit}{$stateNote}",
+            '🎚️'
+        );
+
+        return response()->json([
+            'message' => "Queue '{$name}' berhasil diperbarui di router.",
+            'queue'   => [
+                'queue_type' => $type,
+                'queue_name' => $name,
+                'priority'   => $priority,
+                'limit_at'   => $limitAt,
+                'max_limit'  => $maxLimit,
+                'disabled'   => $disabled,
             ],
         ]);
     }

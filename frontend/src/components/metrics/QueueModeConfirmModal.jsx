@@ -12,6 +12,7 @@ import {
   Info,
 } from 'lucide-react'
 import { queueModeService, getModeColor } from '../../services/queueMode.service'
+import { buildQueueHierarchy } from '../../utils/queueTree'
 import { toast } from '../../utils/toast'
 
 /**
@@ -63,15 +64,62 @@ export default function QueueModeConfirmModal({
 
   const filteredDiffs = useMemo(() => {
     const diffs = preview?.diffs ?? []
-    const q = search.trim().toLowerCase()
-    return diffs.filter(d => {
-      if (onlyChanged && d.status === 'unchanged') return false
-      if (!q) return true
-      return (
-        d.queue_name.toLowerCase().includes(q) ||
-        (d.parent_or_target && d.parent_or_target.toLowerCase().includes(q))
-      )
+    const treeDiffs = diffs.filter(d => d.queue_type === 'tree')
+    const simpleDiffs = diffs.filter(d => d.queue_type === 'simple')
+    const out = []
+
+    // When onlyChanged is enabled, keep only changed/missing items + their actual parent ancestors
+    let visibleTreeSet = null
+    if (onlyChanged) {
+      const parentByName = new Map()
+      for (const d of treeDiffs) {
+        parentByName.set(d.queue_name, d.parent_or_target || '')
+      }
+      visibleTreeSet = new Set()
+      for (const d of treeDiffs) {
+        if (d.status !== 'unchanged') {
+          visibleTreeSet.add(d.queue_name)
+          // Walk up ancestors so changed child still shows under its real parent (if parent is in mode)
+          let p = d.parent_or_target || ''
+          const guard = new Set([d.queue_name])
+          while (p && parentByName.has(p) && !guard.has(p)) {
+            guard.add(p)
+            visibleTreeSet.add(p)
+            p = parentByName.get(p) || ''
+          }
+        }
+      }
+    }
+
+    const treeNodes = buildQueueHierarchy(treeDiffs, {
+      getName: d => d.queue_name,
+      getParent: d => d.parent_or_target,
+      search,
     })
+
+    for (const n of treeNodes) {
+      if (visibleTreeSet && !visibleTreeSet.has(n.name)) continue
+      out.push({
+        row: n.item,
+        depth: n.depth,
+        hasChildren: n.hasChildren,
+      })
+    }
+
+    const q = search.trim().toLowerCase()
+    for (const d of simpleDiffs) {
+      if (onlyChanged && d.status === 'unchanged') continue
+      if (
+        q &&
+        !d.queue_name.toLowerCase().includes(q) &&
+        !(d.parent_or_target && d.parent_or_target.toLowerCase().includes(q))
+      ) {
+        continue
+      }
+      out.push({ row: d, depth: 0, hasChildren: false })
+    }
+
+    return out
   }, [preview, search, onlyChanged])
 
   const handleConfirmApply = async () => {
@@ -109,16 +157,16 @@ export default function QueueModeConfirmModal({
                 <Sliders size={19} />
               </div>
               <div className="min-w-0">
-                <Dialog.Title className="font-display font-bold text-base text-slate-900 flex flex-wrap items-center gap-2">
+                <Dialog.Title className="font-display font-bold text-xl text-slate-900 flex flex-wrap items-center gap-2.5">
                   <span>Konfirmasi Switch Mode Queue</span>
                   {preview?.mode && (
-                    <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full border ${modeColor.badge}`}>
+                    <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border ${modeColor.badge}`}>
                       <span className={`w-2 h-2 rounded-full ${modeColor.dot}`} />
                       {preview.mode.name}
                     </span>
                   )}
                 </Dialog.Title>
-                <Dialog.Description className="text-xs text-slate-500 mt-0.5">
+                <Dialog.Description className="text-sm text-slate-500 mt-1">
                   {preview?.device ? (
                     <>
                       Router <strong className="text-slate-700">{preview.device.name}</strong> ({preview.device.ip_address})
@@ -214,23 +262,23 @@ export default function QueueModeConfirmModal({
                 )}
 
                 {/* Search & Filter */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="relative w-full sm:w-64">
-                    <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input
                       type="text"
                       value={search}
                       onChange={e => setSearch(e.target.value)}
                       placeholder="Cari nama queue..."
-                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white outline-none focus:border-indigo-400"
+                      className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 bg-white outline-none focus:border-indigo-400"
                     />
                   </div>
-                  <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
+                  <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={onlyChanged}
                       onChange={e => setOnlyChanged(e.target.checked)}
-                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                     />
                     Tampilkan hanya yang berubah / hilang ({summary.will_change + summary.missing_on_router})
                   </label>
@@ -257,27 +305,48 @@ export default function QueueModeConfirmModal({
                             </td>
                           </tr>
                         ) : (
-                          filteredDiffs.map((row) => (
+                          filteredDiffs.map(({ row, depth, hasChildren }) => (
                             <tr
                               key={`${row.queue_type}:${row.queue_name}`}
                               className={
                                 row.status === 'missing'
                                   ? 'bg-amber-50/50'
                                   : row.status === 'changed'
-                                  ? 'bg-indigo-50/25'
+                                  ? 'bg-indigo-50/30'
+                                  : hasChildren
+                                  ? 'bg-slate-50/70'
                                   : ''
                               }
                             >
                               <td className="py-2.5 px-3">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-mono font-semibold text-slate-800">{row.queue_name}</span>
-                                  <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
-                                    {row.queue_type}
-                                  </span>
+                                <div
+                                  className="flex items-center gap-1.5"
+                                  style={{ paddingLeft: `${depth * 18}px` }}
+                                >
+                                  {depth > 0 && (
+                                    <span className="text-slate-300 font-mono text-xs select-none shrink-0">└─</span>
+                                  )}
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className={`font-mono ${hasChildren ? 'font-bold text-slate-900' : 'font-semibold text-slate-800'}`}>
+                                        {row.queue_name}
+                                      </span>
+                                      {hasChildren && (
+                                        <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700">
+                                          Parent
+                                        </span>
+                                      )}
+                                      {row.queue_type === 'simple' && (
+                                        <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-violet-50 text-violet-700">
+                                          simple
+                                        </span>
+                                      )}
+                                    </div>
+                                    {depth === 0 && row.parent_or_target && (
+                                      <p className="text-[10px] text-slate-400 font-mono mt-0.5">{row.parent_or_target}</p>
+                                    )}
+                                  </div>
                                 </div>
-                                {row.parent_or_target && (
-                                  <p className="text-[10px] text-slate-400 font-mono mt-0.5">{row.parent_or_target}</p>
-                                )}
                               </td>
 
                               <td className="py-2.5 px-3 font-mono">
@@ -335,15 +404,15 @@ export default function QueueModeConfirmModal({
 
           {/* Footer */}
           <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3 shrink-0">
-            <p className="text-[11px] text-slate-400">
+            <p className="text-xs text-slate-400">
               Perubahan diterapkan langsung ke MikroTik, dicatat ke log audit, dan dikirim notifikasi ke Telegram.
             </p>
-            <div className="flex items-center gap-2 ml-auto">
+            <div className="flex items-center gap-2.5 ml-auto">
               <button
                 type="button"
                 disabled={applying}
                 onClick={() => onOpenChange(false)}
-                className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50 transition"
+                className="px-4 py-2.5 text-sm font-medium rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-50 transition cursor-pointer"
               >
                 Batal
               </button>
@@ -351,16 +420,16 @@ export default function QueueModeConfirmModal({
                 type="button"
                 disabled={loading || !!error || applying || !preview}
                 onClick={handleConfirmApply}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50 transition shadow-sm"
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 disabled:opacity-50 transition shadow-sm shadow-zinc-200 cursor-pointer"
               >
                 {applying ? (
                   <>
-                    <Loader2 size={14} className="animate-spin" />
+                    <Loader2 size={16} className="animate-spin" />
                     Menerapkan ke Router...
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 size={14} />
+                    <CheckCircle2 size={16} />
                     Konfirmasi & Terapkan Mode
                   </>
                 )}

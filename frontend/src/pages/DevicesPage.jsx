@@ -8,11 +8,14 @@ import DeviceTypeIcon from '../components/ui/DeviceTypeIcon'
 import Modal         from '../components/ui/Modal'
 import DeviceModal   from '../components/ui/DeviceModal'
 import { devicesService }  from '../services/devices.service'
+import { useAuth }         from '../context/AuthContext'
 import { toast }     from '../utils/toast'
 import { formatLatency, timeAgo, vendorLabel, typeLabel } from '../utils/helpers'
 
 export default function DevicesPage() {
   const navigate = useNavigate()
+  const { can }  = useAuth()
+  const canManageDevices = can('devices.manage')
   const [devices, setDevices] = useState([])
   const [loading, setLoading] = useState(true)
   const [modalOpen, setModalOpen] = useState(false)
@@ -153,26 +156,26 @@ export default function DevicesPage() {
       key: 'last_seen_at', label: 'Last Seen',
       render: (v) => <span className="text-sm text-slate-500">{timeAgo(v)}</span>,
     },
-    {
+    ...(canManageDevices ? [{
       key: 'id', label: '',
       render: (_, row) => (
         <div className="flex items-center gap-1 justify-end">
           <button 
             onClick={(e) => { e.stopPropagation(); openEdit(row); }} 
-            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
+            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition cursor-pointer"
           >
             <Pencil size={14} />
           </button>
           <button 
             onClick={(e) => { e.stopPropagation(); setDeleteTarget(row); }} 
-            className="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition"
+            className="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
           >
             <Trash2 size={14} />
           </button>
         </div>
       ),
       className: 'w-16',
-    },
+    }] : []),
   ]
 
   const TABS = [
@@ -195,12 +198,14 @@ export default function DevicesPage() {
           <p className="text-sm text-slate-500 mt-1">Monitor and manage all network devices in your infrastructure.</p>
         </div>
         <div className="flex items-center gap-3">
-          <button onClick={fetchDevices} className="flex items-center gap-2 text-sm font-medium text-slate-600 border border-slate-200 bg-white rounded-xl px-4 py-2 hover:bg-slate-50 transition shadow-sm">
+          <button onClick={fetchDevices} className="flex items-center gap-2 text-sm font-medium text-slate-600 border border-slate-200 bg-white rounded-xl px-4 py-2 hover:bg-slate-50 transition shadow-sm cursor-pointer">
             <RefreshCw size={14} className={loading ? 'animate-spin text-indigo-500' : ''} /> Refresh
           </button>
-          <button onClick={openAdd} className="flex items-center gap-2 text-sm font-medium text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl px-4 py-2 transition shadow-sm shadow-zinc-200">
-            <Plus size={16} /> Add Device
-          </button>
+          {canManageDevices && (
+            <button onClick={openAdd} className="flex items-center gap-2 text-sm font-medium text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl px-4 py-2 transition shadow-sm shadow-zinc-200 cursor-pointer">
+              <Plus size={16} /> Add Device
+            </button>
+          )}
         </div>
       </div>
 

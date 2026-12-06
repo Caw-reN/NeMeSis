@@ -3,44 +3,52 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Services\AuditNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
     /**
      * POST /api/auth/login
-     * Returns a Sanctum API token on successful login.
+     * Authenticates via username (or email fallback) + password and returns Sanctum token + role/permissions.
      */
     public function login(Request $request): JsonResponse
     {
         $request->validate([
+            'username' => ['required', 'string'],
             'password' => ['required', 'string'],
         ]);
 
-        $credentials = [
-            'email'    => 'admin@nms.local',
-            'password' => $request->password,
-        ];
+        $loginInput = trim((string) $request->input('username'));
 
-        if (! Auth::attempt($credentials)) {
+        $user = User::with('role')
+            ->where('username', $loginInput)
+            ->orWhere('email', $loginInput)
+            ->first();
+
+        if (!$user || !Hash::check($request->password, $user->password)) {
             throw ValidationException::withMessages([
-                'password' => ['Password salah.'],
+                'username' => ['Username atau password salah.'],
             ]);
         }
 
-        $user = Auth::user();
+        if (!$user->is_active) {
+            return response()->json([
+                'message' => 'Akun Anda sedang dinonaktifkan oleh Administrator.',
+            ], 403);
+        }
+
+        $user->forceFill(['last_login_at' => now()])->save();
+
         $token = $user->createToken('nms-api-token')->plainTextToken;
 
         return response()->json([
             'token' => $token,
-            'user'  => [
-                'id'    => $user->id,
-                'name'  => $user->name,
-                'email' => $user->email,
-            ],
+            'user'  => $user->toAuthPayload(),
         ]);
     }
 
@@ -50,21 +58,54 @@ class AuthController extends Controller
      */
     public function logout(Request $request): JsonResponse
     {
-        $request->user()->currentAccessToken()->delete();
+        $request->user()?->currentAccessToken()?->delete();
 
         return response()->json(['message' => 'Logged out successfully.']);
     }
 
     /**
      * GET /api/auth/me
-     * Get the currently authenticated user.
+     * Get the currently authenticated user along with fresh role and permissions.
      */
     public function me(Request $request): JsonResponse
     {
+        return response()->json($request->user()->toAuthPayload());
+    }
+
+    /**
+     * POST /api/auth/change-password
+     * Allow any active user to change their own password.
+     */
+    public function changePassword(Request $request): JsonResponse
+    {
+        $request->validate([
+            'current_password' => ['required', 'string'],
+            'new_password'     => ['required', 'string', 'min:6', 'confirmed'],
+        ]);
+
+        $user = $request->user();
+
+        if (!Hash::check($request->current_password, $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['Password saat ini tidak sesuai.'],
+            ]);
+        }
+
+        $user->update([
+            'password' => $request->new_password,
+        ]);
+
+        AuditNotificationService::notify(
+            $user,
+            'Keamanan Akun',
+            'Ganti Password Sendiri',
+            "@{$user->username}",
+            'User memperbarui password akunnya sendiri.',
+            '🔐'
+        );
+
         return response()->json([
-            'id'    => $request->user()->id,
-            'name'  => $request->user()->name,
-            'email' => $request->user()->email,
+            'message' => 'Password berhasil diperbarui.',
         ]);
     }
 }

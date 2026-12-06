@@ -12,17 +12,32 @@ import {
   ShieldAlert,
   Activity,
   Settings2,
+  ChevronDown,
+  ChevronRight,
+  FolderTree,
+  Pencil,
+  Loader2,
 } from 'lucide-react'
 import { queueModeService, getModeColor } from '../../services/queueMode.service'
+import { useAuth } from '../../context/AuthContext'
 import QueueModeConfirmModal from './QueueModeConfirmModal'
+import Modal from '../ui/Modal'
+import { buildQueueHierarchy } from '../../utils/queueTree'
 import { timeAgo } from '../../utils/helpers'
+import { toast } from '../../utils/toast'
 
 export default function MikrotikQueuePanel({
   deviceId,
   queuesData,
   threshold = 90,
   onRefreshMetrics,
+  onManageModes,
 }) {
+  const { can } = useAuth()
+  const canApplyModes  = can('queue_modes.apply')
+  const canManageModes = can('queue_modes.manage')
+  const canEditSingle  = Boolean(deviceId && canManageModes)
+
   const simpleQueues = queuesData?.simple_queues ?? []
   const queueTrees   = queuesData?.queue_trees ?? []
 
@@ -30,11 +45,52 @@ export default function MikrotikQueuePanel({
     simpleQueues.length === 0 && queueTrees.length > 0 ? 'tree' : 'simple'
   )
   const [search, setSearch]       = useState('')
+  const [collapsedTrees, setCollapsedTrees] = useState(() => new Set())
 
   // Queue Modes state
   const [modes, setModes]             = useState([])
   const [modesLoading, setModesLoading] = useState(false)
   const [confirmState, setConfirmState] = useState({ open: false, modeId: null })
+
+  // Direct Single Queue Edit Modal state
+  const [editQueue, setEditQueue]         = useState(null)
+  const [savingQueue, setSavingQueue]     = useState(false)
+
+  const openEditQueue = (type, q) => {
+    setEditQueue({
+      queue_type: type,
+      queue_name: q.name,
+      parent_or_target: type === 'tree' ? (q.parent || 'global') : (q.target || 'all'),
+      priority: String(q.priority ?? (type === 'simple' ? '8/8' : '8')),
+      limit_at: String(q.limit_at_routeros ?? (type === 'simple' ? '0/0' : '0')),
+      max_limit: String(q.max_limit_routeros ?? (type === 'simple' ? '0/0' : '0')),
+      disabled: !!q.disabled,
+    })
+  }
+
+  const handleSaveSingleQueue = async (e) => {
+    e.preventDefault()
+    if (!deviceId || !editQueue) return
+    setSavingQueue(true)
+    try {
+      const res = await queueModeService.updateSingleQueue(deviceId, {
+        queue_type: editQueue.queue_type,
+        queue_name: editQueue.queue_name,
+        priority: editQueue.priority.trim() || (editQueue.queue_type === 'simple' ? '8/8' : '8'),
+        limit_at: editQueue.limit_at.trim() || (editQueue.queue_type === 'simple' ? '0/0' : '0'),
+        max_limit: editQueue.max_limit.trim() || (editQueue.queue_type === 'simple' ? '0/0' : '0'),
+        disabled: editQueue.disabled,
+      })
+      toast.success(res.message || `Queue '${editQueue.queue_name}' berhasil diperbarui.`)
+      setEditQueue(null)
+      onRefreshMetrics?.()
+    } catch (err) {
+      const msg = err?.response?.data?.details || err?.response?.data?.error || 'Gagal menyimpan pengaturan queue.'
+      toast.error(msg)
+    } finally {
+      setSavingQueue(false)
+    }
+  }
 
   const fetchModes = useCallback(async () => {
     if (!deviceId) return
@@ -87,14 +143,25 @@ export default function MikrotikQueuePanel({
     })
   }, [simpleQueues, search])
 
-  const filteredTrees = useMemo(() => {
-    return queueTrees.filter(t => {
-      const matchSearch = t.name.toLowerCase().includes(search.toLowerCase()) ||
-                          (t.parent && t.parent.toLowerCase().includes(search.toLowerCase())) ||
-                          (t.packet_mark && t.packet_mark.toLowerCase().includes(search.toLowerCase()))
-      return matchSearch
+  const toggleCollapseTree = (name) => {
+    setCollapsedTrees(prev => {
+      const next = new Set(prev)
+      if (next.has(name)) next.delete(name)
+      else next.add(name)
+      return next
     })
-  }, [queueTrees, search])
+  }
+
+  const { treeDisplayRows, allTreeParentNames } = useMemo(() => {
+    const nodes = buildQueueHierarchy(queueTrees, {
+      getName: t => t.name,
+      getParent: t => t.parent,
+      collapsedSet: collapsedTrees,
+      search,
+    })
+    const parents = nodes.filter(n => n.hasChildren).map(n => n.name)
+    return { treeDisplayRows: nodes, allTreeParentNames: parents }
+  }, [queueTrees, collapsedTrees, search])
 
   const renderProgressBar = (percent, isOverloaded) => {
     let color = 'bg-emerald-500'
@@ -128,27 +195,27 @@ export default function MikrotikQueuePanel({
     <div className="space-y-4">
       {/* Queue Mode Switch Bar */}
       {deviceId && (
-        <div className="rounded-2xl border border-slate-200 bg-gradient-to-r from-slate-50/90 to-white p-4 shadow-2xs space-y-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                <SlidersHorizontal size={16} />
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <SlidersHorizontal size={18} />
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold text-slate-900">Mode Queue Router</span>
+                  <span className="font-display font-bold text-base text-slate-900">Mode Queue Router</span>
                   {activeMode ? (
-                    <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${getModeColor(activeMode.color).badge}`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${getModeColor(activeMode.color).dot}`} />
+                    <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full border ${getModeColor(activeMode.color).badge}`}>
+                      <span className={`w-2 h-2 rounded-full ${getModeColor(activeMode.color).dot}`} />
                       Aktif: {activeMode.name}
                     </span>
                   ) : (
-                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
+                    <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500">
                       Belum ada mode aktif
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   {activeMode?.last_applied_at
                     ? `Terakhir diterapkan ${timeAgo(activeMode.last_applied_at)}${activeMode.applied_by?.name ? ` oleh ${activeMode.applied_by.name}` : ''}`
                     : 'Pilih salah satu mode untuk mengubah priority, limit-at, dan max-limit sekaligus'}
@@ -156,32 +223,57 @@ export default function MikrotikQueuePanel({
               </div>
             </div>
 
-            <Link
-              to={`/queue-modes?device=${deviceId}`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition shrink-0"
-            >
-              <Settings2 size={13} />
-              Kelola Mode
-            </Link>
+            {canManageModes && (
+              onManageModes ? (
+                <button
+                  type="button"
+                  onClick={onManageModes}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition shadow-sm shrink-0 cursor-pointer"
+                >
+                  <Settings2 size={15} />
+                  Kelola Mode
+                </button>
+              ) : (
+                <Link
+                  to={`/queue-modes?device=${deviceId}`}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition shadow-sm shrink-0"
+                >
+                  <Settings2 size={15} />
+                  Kelola Mode
+                </Link>
+              )
+            )}
           </div>
 
           {modesLoading ? (
             <div className="flex gap-2">
               {[1, 2, 3].map(i => (
-                <div key={i} className="h-8 w-28 rounded-xl bg-slate-100 animate-pulse" />
+                <div key={i} className="h-9 w-32 rounded-xl bg-slate-100 animate-pulse" />
               ))}
             </div>
           ) : modes.length === 0 ? (
-            <div className="text-xs text-slate-500 bg-white border border-dashed border-slate-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-sm text-slate-500 bg-slate-50/70 border border-dashed border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
               <span>Belum ada mode queue yang dibuat untuk router ini.</span>
-              <Link
-                to={`/queue-modes?device=${deviceId}`}
-                className="font-semibold text-indigo-600 hover:text-indigo-700"
-              >
-                + Buat Mode Sekarang →
-              </Link>
+              {canManageModes && (
+                onManageModes ? (
+                  <button
+                    type="button"
+                    onClick={onManageModes}
+                    className="font-semibold text-zinc-900 hover:underline cursor-pointer"
+                  >
+                    + Buat Mode Sekarang →
+                  </button>
+                ) : (
+                  <Link
+                    to={`/queue-modes?device=${deviceId}`}
+                    className="font-semibold text-zinc-900 hover:underline"
+                  >
+                    + Buat Mode Sekarang →
+                  </Link>
+                )
+              )}
             </div>
-          ) : (
+          ) : canApplyModes ? (
             <div className="flex flex-wrap items-center gap-2">
               {modes.map(mode => {
                 const c = getModeColor(mode.color)
@@ -190,18 +282,36 @@ export default function MikrotikQueuePanel({
                     key={mode.id}
                     type="button"
                     onClick={() => setConfirmState({ open: true, modeId: mode.id })}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium border transition cursor-pointer ${
                       mode.is_active
-                        ? `${c.badge} ring-2 ring-offset-1 ring-slate-200 shadow-2xs`
-                        : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/40'
+                        ? `${c.badge} ring-2 ring-offset-1 ring-slate-200 shadow-sm font-semibold`
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-zinc-400 hover:bg-slate-50'
                     }`}
                     title={mode.description || `Klik untuk beralih ke mode ${mode.name}`}
                   >
+                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${c.dot}`} />
+                    <span>{mode.name}</span>
+                    <span className="text-xs opacity-60 font-mono">({mode.items_count ?? 0})</span>
+                    {mode.is_active && <CheckCircle2 size={14} className="shrink-0" />}
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              {modes.map(mode => {
+                const c = getModeColor(mode.color)
+                return (
+                  <span
+                    key={mode.id}
+                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium border ${
+                      mode.is_active ? `${c.badge} font-semibold` : 'bg-slate-50 border-slate-200 text-slate-500'
+                    }`}
+                  >
                     <span className={`w-2 h-2 rounded-full shrink-0 ${c.dot}`} />
                     <span>{mode.name}</span>
-                    <span className="text-[10px] opacity-60 font-mono">({mode.items_count ?? 0})</span>
-                    {mode.is_active && <CheckCircle2 size={12} className="shrink-0" />}
-                  </button>
+                    {mode.is_active && <CheckCircle2 size={13} className="shrink-0" />}
+                  </span>
                 )
               })}
             </div>
@@ -294,15 +404,31 @@ export default function MikrotikQueuePanel({
           </button>
         </div>
 
-        <div className="relative w-full sm:w-64">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={`Cari antrean ${queueType === 'simple' ? 'atau IP...' : '...'}`}
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-700"
-          />
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          {queueType === 'tree' && allTreeParentNames.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                setCollapsedTrees(prev =>
+                  prev.size > 0 ? new Set() : new Set(allTreeParentNames)
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 shrink-0 cursor-pointer"
+            >
+              <FolderTree size={13} />
+              {collapsedTrees.size > 0 ? 'Buka Semua' : 'Lipat Semua'}
+            </button>
+          )}
+          <div className="relative flex-1 sm:w-64">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={`Cari antrean ${queueType === 'simple' ? 'atau IP...' : '...'}`}
+              className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-700"
+            />
+          </div>
         </div>
       </div>
 
@@ -323,12 +449,13 @@ export default function MikrotikQueuePanel({
                   </th>
                   <th className="py-3 px-4 text-center">Drops</th>
                   <th className="py-3 px-4 text-right">Status</th>
+                  {canEditSingle && <th className="py-3 px-4 text-right w-16">Aksi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredSimple.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400 italic">
+                    <td colSpan={canEditSingle ? 7 : 6} className="py-8 text-center text-slate-400 italic">
                       Tidak ada Simple Queue yang ditemukan.
                     </td>
                   </tr>
@@ -364,7 +491,11 @@ export default function MikrotikQueuePanel({
                     return (
                       <tr
                         key={q.id || q.name}
+                        onDoubleClick={() => canEditSingle && openEditQueue('simple', q)}
+                        title={canEditSingle ? `Klik 2× untuk setting queue ${q.name}` : undefined}
                         className={`hover:bg-slate-50/70 transition-colors ${
+                          canEditSingle ? 'cursor-pointer select-none' : ''
+                        } ${
                           q.is_overloaded ? 'bg-rose-50/40' : ''
                         }`}
                       >
@@ -399,6 +530,18 @@ export default function MikrotikQueuePanel({
                         <td className="py-3 px-4 text-right">
                           {statusBadge}
                         </td>
+                        {canEditSingle && (
+                          <td className="py-3 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => openEditQueue('simple', q)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-zinc-900 transition cursor-pointer"
+                              title={`Setting queue ${q.name}`}
+                            >
+                              <Pencil size={14} />
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     )
                   })
@@ -423,17 +566,19 @@ export default function MikrotikQueuePanel({
                   <th className="py-3 px-4 w-52">Trafik / Max Limit</th>
                   <th className="py-3 px-4 text-center">Drops</th>
                   <th className="py-3 px-4 text-right">Status</th>
+                  {canEditSingle && <th className="py-3 px-4 text-right w-16">Aksi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredTrees.length === 0 ? (
+                {treeDisplayRows.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-8 text-center text-slate-400 italic">
+                    <td colSpan={canEditSingle ? 8 : 7} className="py-8 text-center text-slate-400 italic">
                       Tidak ada Queue Tree yang ditemukan.
                     </td>
                   </tr>
                 ) : (
-                  filteredTrees.map((t) => {
+                  treeDisplayRows.map(({ item: t, depth, hasChildren, descendantCount }) => {
+                    const isCollapsed = collapsedTrees.has(t.name)
                     let statusBadge = (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700">
                         Normal
@@ -463,13 +608,53 @@ export default function MikrotikQueuePanel({
                     return (
                       <tr
                         key={t.id || t.name}
-                        className={`hover:bg-slate-50/70 transition-colors ${
-                          t.is_overloaded ? 'bg-rose-50/40' : ''
+                        onDoubleClick={() => canEditSingle && openEditQueue('tree', t)}
+                        title={canEditSingle ? `Klik 2× untuk setting queue ${t.name}` : undefined}
+                        className={`transition-colors ${
+                          canEditSingle ? 'cursor-pointer select-none' : ''
+                        } ${
+                          t.is_overloaded
+                            ? 'bg-rose-50/40 hover:bg-rose-50/70'
+                            : hasChildren
+                            ? 'bg-indigo-50/30 hover:bg-indigo-50/55'
+                            : 'hover:bg-slate-50/70'
                         }`}
                       >
                         <td className="py-3 px-4">
-                          <div className="font-semibold text-slate-800">{t.name}</div>
-                          {t.comment && <div className="text-[11px] text-slate-400 italic mt-0.5">{t.comment}</div>}
+                          <div
+                            className="flex items-center gap-1.5"
+                            style={{ paddingLeft: `${depth * 22}px` }}
+                          >
+                            {depth > 0 && (
+                              <span className="text-slate-300 font-mono text-xs select-none shrink-0">└─</span>
+                            )}
+                            {hasChildren ? (
+                              <button
+                                type="button"
+                                onClick={() => toggleCollapseTree(t.name)}
+                                onDoubleClick={(e) => e.stopPropagation()}
+                                className="w-5 h-5 rounded-md bg-white border border-slate-200 hover:border-indigo-300 flex items-center justify-center text-slate-500 hover:text-indigo-600 shrink-0 cursor-pointer transition"
+                                title={isCollapsed ? 'Buka cabang' : 'Lipat cabang'}
+                              >
+                                {isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                              </button>
+                            ) : (
+                              <span className="w-1.5 h-1.5 rounded-full bg-slate-300 shrink-0 mx-1" />
+                            )}
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className={`font-mono ${hasChildren ? 'font-bold text-slate-900' : 'font-semibold text-slate-800'}`}>
+                                  {t.name}
+                                </span>
+                                {hasChildren && (
+                                  <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700">
+                                    {descendantCount} sub
+                                  </span>
+                                )}
+                              </div>
+                              {t.comment && <div className="text-[11px] text-slate-400 italic mt-0.5">{t.comment}</div>}
+                            </div>
+                          </div>
                         </td>
                         <td className="py-3 px-4 font-mono text-slate-600">
                           {t.parent}
@@ -500,6 +685,18 @@ export default function MikrotikQueuePanel({
                         <td className="py-3 px-4 text-right">
                           {statusBadge}
                         </td>
+                        {canEditSingle && (
+                          <td className="py-3 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => openEditQueue('tree', t)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-zinc-900 transition cursor-pointer"
+                              title={`Setting queue ${t.name}`}
+                            >
+                              <Pencil size={14} />
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     )
                   })
@@ -522,6 +719,129 @@ export default function MikrotikQueuePanel({
           }}
         />
       )}
+
+      {/* Direct Single Queue Setting Modal */}
+      <Modal
+        open={!!editQueue}
+        onOpenChange={(open) => { if (!open && !savingQueue) setEditQueue(null) }}
+        title={editQueue ? `Setting Queue: ${editQueue.queue_name}` : 'Setting Queue'}
+        description={
+          editQueue
+            ? `${editQueue.queue_type === 'tree' ? 'Queue Tree' : 'Simple Queue'} · ${editQueue.queue_type === 'tree' ? 'Parent' : 'Target'}: ${editQueue.parent_or_target}`
+            : ''
+        }
+        maxWidth="max-w-md"
+      >
+        {editQueue && (
+          <form onSubmit={handleSaveSingleQueue} className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                Priority (1 Tertinggi — 8 Terendah)
+              </label>
+              {editQueue.queue_type === 'tree' ? (
+                <select
+                  value={editQueue.priority}
+                  disabled={savingQueue}
+                  onChange={e => setEditQueue(prev => ({ ...prev, priority: e.target.value }))}
+                  className="w-full px-4 py-2.5 text-sm font-mono font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none focus:border-indigo-500 transition"
+                >
+                  {[1, 2, 3, 4, 5, 6, 7, 8].map(p => (
+                    <option key={p} value={String(p)}>
+                      {p}{p === 1 ? ' (Tertinggi)' : p === 8 ? ' (Terendah)' : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={editQueue.priority}
+                  disabled={savingQueue}
+                  onChange={e => setEditQueue(prev => ({ ...prev, priority: e.target.value }))}
+                  placeholder="8/8"
+                  className="w-full px-4 py-2.5 text-sm font-mono rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none focus:border-indigo-500 transition"
+                />
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Limit-At
+                </label>
+                <input
+                  type="text"
+                  value={editQueue.limit_at}
+                  disabled={savingQueue}
+                  onChange={e => setEditQueue(prev => ({ ...prev, limit_at: e.target.value }))}
+                  placeholder={editQueue.queue_type === 'simple' ? '10M/20M' : '10M'}
+                  className="w-full px-4 py-2.5 text-sm font-mono rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none focus:border-indigo-500 transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Max-Limit
+                </label>
+                <input
+                  type="text"
+                  value={editQueue.max_limit}
+                  disabled={savingQueue}
+                  onChange={e => setEditQueue(prev => ({ ...prev, max_limit: e.target.value }))}
+                  placeholder={editQueue.queue_type === 'simple' ? '50M/100M' : '100M'}
+                  className="w-full px-4 py-2.5 text-sm font-mono font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none focus:border-indigo-500 transition"
+                />
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-400">
+              Format bandwidth: <code className="font-mono bg-slate-100 px-1 rounded text-slate-600">0</code> (unlimited), <code className="font-mono bg-slate-100 px-1 rounded text-slate-600">512k</code>, <code className="font-mono bg-slate-100 px-1 rounded text-slate-600">10M</code>, <code className="font-mono bg-slate-100 px-1 rounded text-slate-600">100M</code>, <code className="font-mono bg-slate-100 px-1 rounded text-slate-600">1G</code>.
+            </p>
+
+            {/* Enable / Disable Toggle */}
+            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+              <div>
+                <p className="text-sm font-medium text-slate-800">Status Queue</p>
+                <p className="text-xs text-slate-500">
+                  {editQueue.disabled ? 'Antrean dinonaktifkan (Disabled)' : 'Antrean aktif berjalan (Enabled)'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingQueue}
+                onClick={() => setEditQueue(prev => ({ ...prev, disabled: !prev.disabled }))}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
+                  !editQueue.disabled ? 'bg-emerald-500' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${
+                    !editQueue.disabled ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={savingQueue}
+                onClick={() => setEditQueue(null)}
+                className="px-4 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={savingQueue}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl shadow-sm shadow-zinc-200 disabled:opacity-50 transition cursor-pointer"
+              >
+                {savingQueue && <Loader2 size={15} className="animate-spin" />}
+                Simpan ke Router
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   )
 }

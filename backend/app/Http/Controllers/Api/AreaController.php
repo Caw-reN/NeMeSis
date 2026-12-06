@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Area;
 use App\Models\Device;
+use App\Services\AuditNotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
@@ -28,6 +29,16 @@ class AreaController extends Controller
         ]);
 
         $area = Area::create($validated);
+
+        AuditNotificationService::notify(
+            $request->user(),
+            'Area Maps',
+            'Buat Area Map Baru',
+            $area->name,
+            $area->description ?: 'Area map baru dibuat.',
+            '🗺️'
+        );
+
         return response()->json($area, 201);
     }
 
@@ -40,15 +51,38 @@ class AreaController extends Controller
         ]);
 
         $area->update($validated);
+
+        if ($request->hasAny(['name', 'description'])) {
+            AuditNotificationService::notify(
+                $request->user(),
+                'Area Maps',
+                'Edit Area Map',
+                $area->name,
+                'Detail area map diperbarui.',
+                '✏️'
+            );
+        }
+
         return response()->json($area);
     }
 
-    public function destroy(Area $area)
+    public function destroy(Request $request, Area $area)
     {
+        $areaName = $area->name;
         if ($area->image_path) {
             Storage::disk('public')->delete($area->image_path);
         }
         $area->delete();
+
+        AuditNotificationService::notify(
+            $request->user(),
+            'Area Maps',
+            'Hapus Area Map',
+            $areaName,
+            'Area map dihapus dari sistem.',
+            '🗑️'
+        );
+
         return response()->json(null, 204);
     }
 
@@ -64,6 +98,15 @@ class AreaController extends Controller
 
         $path = $request->file('image')->store('areas', 'public');
         $area->update(['image_path' => $path]);
+
+        AuditNotificationService::notify(
+            $request->user(),
+            'Area Maps',
+            'Upload Gambar Peta Area',
+            $area->name,
+            'Gambar denah area diperbarui.',
+            '🖼️'
+        );
 
         return response()->json(['image_path' => $path]);
     }

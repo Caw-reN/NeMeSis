@@ -48,7 +48,7 @@ export default function TerminalPanel({ deviceId }) {
       {/* Terminal Body */}
       <div className="flex-1 overflow-y-auto p-4 space-y-2">
         <div className="text-emerald-600 font-bold mb-4">
-          NMS Web Terminal v1.0<br/>
+          Nemesis Web Terminal v1.0<br/>
           Enter a command to execute on the remote device.
         </div>
         

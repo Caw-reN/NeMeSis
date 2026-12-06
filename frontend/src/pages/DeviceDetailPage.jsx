@@ -8,6 +8,7 @@ import MikrotikMetricsPanel from '../components/metrics/MikrotikMetricsPanel'
 import CiscoMetricsPanel    from '../components/metrics/CiscoMetricsPanel'
 import VpsMetricsPanel      from '../components/metrics/VpsMetricsPanel'
 import { devicesService }   from '../services/devices.service'
+import { useAuth }          from '../context/AuthContext'
 import { vendorLabel, typeLabel, timeAgo, formatLatency } from '../utils/helpers'
 import { toast } from '../utils/toast'
 import ConfigConfirmationModal from '../components/ui/ConfigConfirmationModal'
@@ -23,6 +24,8 @@ const TABS = [
 export default function DeviceDetailPage() {
   const { id }   = useParams()
   const navigate = useNavigate()
+  const { can }  = useAuth()
+  const canCritical = can('device_config.critical')
 
   const [device,  setDevice]  = useState(null)
   const [logs,    setLogs]    = useState([])
@@ -129,11 +132,11 @@ export default function DeviceDetailPage() {
               </p>
             )}
           </div>
-          {hasMetrics && device.vendor !== 'server' && (
+          {hasMetrics && device.vendor !== 'server' && canCritical && (
             <div className="flex shrink-0">
               <button
                 onClick={() => setRebootModalOpen(true)}
-                className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition border border-rose-100"
+                className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition border border-rose-100 cursor-pointer"
               >
                 Reboot Device
               </button>
@@ -146,8 +149,8 @@ export default function DeviceDetailPage() {
       <div className="flex gap-1 bg-slate-100 rounded-xl p-1 w-fit">
         {TABS.map(t => {
           if ((t.id === 'monitoring' || t.id === 'terminal') && !hasMetrics) return null
-          // Terminal only works for Mikrotik/Cisco (SSH), not for Linux/VPS (SNMP)
-          if (t.id === 'terminal' && device.vendor === 'server') return null
+          // Terminal only works for Mikrotik/Cisco (SSH), not for Linux/VPS (SNMP), and requires critical permission
+          if (t.id === 'terminal' && (device.vendor === 'server' || !canCritical)) return null
           return (
             <button
               key={t.id}

@@ -7,6 +7,7 @@ use App\Http\Resources\TopologyResource;
 use App\Models\Device;
 use App\Models\DeviceLog;
 use App\Models\TopologyLink;
+use App\Services\AuditNotificationService;
 use App\Services\TopologyDiscoveryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -90,6 +91,18 @@ class TopologyController extends Controller
             $link = TopologyLink::create($data);
         }
 
+        $srcName = Device::where('id', $link->source_device_id)->value('name') ?? "#{$link->source_device_id}";
+        $dstName = Device::where('id', $link->target_device_id)->value('name') ?? "#{$link->target_device_id}";
+
+        AuditNotificationService::notify(
+            $request->user(),
+            'Topology',
+            'Tambah / Update Link Topologi',
+            "{$srcName} ↔ {$dstName}",
+            'Tipe: ' . ($link->link_type ?? '-') . ($link->cable_type ? " · Kabel: {$link->cable_type}" : ''),
+            '🔗'
+        );
+
         return response()->json([
             'id'   => $link->id,
             'from' => $link->source_device_id,
@@ -104,9 +117,20 @@ class TopologyController extends Controller
      * DELETE /api/topology/links/{link}
      * Remove a topology link.
      */
-    public function destroyLink(TopologyLink $link): JsonResponse
+    public function destroyLink(Request $request, TopologyLink $link): JsonResponse
     {
+        $srcName = Device::where('id', $link->source_device_id)->value('name') ?? "#{$link->source_device_id}";
+        $dstName = Device::where('id', $link->target_device_id)->value('name') ?? "#{$link->target_device_id}";
         $link->delete();
+
+        AuditNotificationService::notify(
+            $request->user(),
+            'Topology',
+            'Hapus Link Topologi',
+            "{$srcName} ↔ {$dstName}",
+            'Link topologi dihapus.',
+            '🗑️'
+        );
 
         return response()->json(['message' => 'Link berhasil dihapus.']);
     }
@@ -127,6 +151,17 @@ class TopologyController extends Controller
         ]);
 
         $link->update($data);
+
+        $srcName = Device::where('id', $link->source_device_id)->value('name') ?? "#{$link->source_device_id}";
+        $dstName = Device::where('id', $link->target_device_id)->value('name') ?? "#{$link->target_device_id}";
+        AuditNotificationService::notify(
+            $request->user(),
+            'Topology',
+            'Edit Link Topologi',
+            "{$srcName} ↔ {$dstName}",
+            'Label: ' . ($link->label ?: '-') . ' · Kabel: ' . ($link->cable_type ?: '-'),
+            '✏️'
+        );
 
         return response()->json(['message' => 'Link diperbarui.', 'link' => $link->fresh()]);
     }
@@ -174,6 +209,15 @@ class TopologyController extends Controller
             "{$summary['links_created']} link baru, {$summary['links_updated']} link diperbarui, " .
             "{$summary['errors']} error.",
             $summary
+        );
+
+        AuditNotificationService::notify(
+            $request->user(),
+            'Topology',
+            'Auto-Discovery Topologi',
+            'Jaringan NMS',
+            "{$summary['scanned']} dipindai · {$summary['links_created']} link baru · {$summary['links_updated']} diperbarui",
+            '🧭'
         );
 
         return response()->json([

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Device;
 use App\Models\DeviceLog;
+use App\Services\AuditNotificationService;
 use App\Services\CiscoSshService;
 use App\Services\MikrotikService;
 use App\Services\DeviceCredentialService;
@@ -34,7 +35,7 @@ class DeviceConfigController extends Controller
             });
 
             // Log the action
-            $this->logAction($device, "Port {$interface} was {$stateStr} remotely.", 'config_change');
+            $this->logAction($device, "Port {$interface} was {$stateStr} remotely.", 'config_change', 'Toggle Port (' . ($enable ? 'Enable' : 'Disable') . ')', '🔌');
 
             return response()->json(['message' => "Port {$interface} successfully {$stateStr}."]);
         } catch (\Exception $e) {
@@ -72,7 +73,7 @@ class DeviceConfigController extends Controller
             $logMsg = $mode === 'trunk' 
                 ? "Port {$interface} changed to Trunk mode."
                 : "Port {$interface} changed to Access mode (VLAN {$vlanId}).";
-            $this->logAction($device, $logMsg, 'config_change');
+            $this->logAction($device, $logMsg, 'config_change', 'Ubah Mode / VLAN Port', '🔀');
 
             return response()->json(['message' => $logMsg]);
         } catch (\Exception $e) {
@@ -112,7 +113,7 @@ class DeviceConfigController extends Controller
             if ($mode === 'access') $logMsg .= ", VLAN={$vlanId}";
             if ($name !== null) $logMsg .= ", Name=" . ($name === '' ? '(removed)' : "'{$name}'");
             
-            $this->logAction($device, $logMsg, 'config_change');
+            $this->logAction($device, $logMsg, 'config_change', 'Update Konfigurasi Port', '⚙️');
 
             return response()->json(['message' => "Port {$interface} successfully updated."]);
         } catch (\Exception $e) {
@@ -147,7 +148,7 @@ class DeviceConfigController extends Controller
             $logMsg = $name === '' 
                 ? "Description removed from port {$interface}."
                 : "Port {$interface} renamed to '{$name}'.";
-            $this->logAction($device, $logMsg, 'config_change');
+            $this->logAction($device, $logMsg, 'config_change', 'Rename Port', '✏️');
 
             return response()->json(['message' => $logMsg]);
         } catch (\Exception $e) {
@@ -182,7 +183,7 @@ class DeviceConfigController extends Controller
             $logMsg = $name !== ''
                 ? "VLAN {$vlanId} ({$name}) created."
                 : "VLAN {$vlanId} created.";
-            $this->logAction($device, $logMsg, 'config_change');
+            $this->logAction($device, $logMsg, 'config_change', 'Buat VLAN Baru', '🌐');
 
             return response()->json(['message' => $logMsg]);
         } catch (\Exception $e) {
@@ -213,7 +214,7 @@ class DeviceConfigController extends Controller
             });
 
             $logMsg = "VLAN {$vlanId} deleted.";
-            $this->logAction($device, $logMsg, 'config_change');
+            $this->logAction($device, $logMsg, 'config_change', 'Hapus VLAN', '🗑️');
 
             return response()->json(['message' => $logMsg]);
         } catch (\Exception $e) {
@@ -229,7 +230,7 @@ class DeviceConfigController extends Controller
                 $service->reboot();
             });
 
-            $this->logAction($device, "Remote reboot initiated.", 'system');
+            $this->logAction($device, "Remote reboot initiated.", 'system', 'Reboot Perangkat', '🔄');
 
             return response()->json(['message' => 'Device is rebooting.']);
         } catch (\Exception $e) {
@@ -251,7 +252,7 @@ class DeviceConfigController extends Controller
                 return $service->executeTerminalCommand($command);
             });
 
-            $this->logAction($device, "Executed remote command: {$command}", 'config_change');
+            $this->logAction($device, "Executed remote command: {$command}", 'config_change', 'Eksekusi Terminal CLI', '💻');
 
             return response()->json(['output' => $output]);
         } catch (\Exception $e) {
@@ -298,13 +299,24 @@ class DeviceConfigController extends Controller
         }
     }
 
-    private function logAction(Device $device, string $message, string $type)
+    private function logAction(Device $device, string $message, string $type, string $actionTitle = 'Konfigurasi Perangkat', string $icon = '⚙️')
     {
+        $user = auth()->user();
+
         DeviceLog::create([
             'device_id'  => $device->id,
-            'user_id'    => auth()->id() ?? 1, // Fallback if auth is not fully mocked
+            'user_id'    => $user?->id,
             'event_type' => $type,
             'message'    => $message,
         ]);
+
+        AuditNotificationService::notify(
+            $user,
+            'Konfigurasi Perangkat',
+            $actionTitle,
+            "{$device->name} ({$device->ip_address})",
+            $message,
+            $icon
+        );
     }
 }

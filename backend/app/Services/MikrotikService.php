@@ -358,10 +358,15 @@ class MikrotikService
     }
 
     /**
-     * Update priority, limit-at, and max-limit on a Queue Tree entry by RouterOS .id.
+     * Update priority, limit-at, max-limit, and optionally disabled state on a Queue Tree entry.
      */
-    public function updateQueueTree(string $queueId, string $priority, string $limitAt, string $maxLimit): void
-    {
+    public function updateQueueTree(
+        string $queueId,
+        string $priority,
+        string $limitAt,
+        string $maxLimit,
+        ?bool $disabled = null
+    ): void {
         $words = ['/queue/tree/set', "=.id={$queueId}"];
         if ($priority !== '') {
             $words[] = "=priority={$priority}";
@@ -372,14 +377,22 @@ class MikrotikService
         if ($maxLimit !== '') {
             $words[] = "=max-limit={$maxLimit}";
         }
+        if ($disabled !== null) {
+            $words[] = '=disabled=' . ($disabled ? 'yes' : 'no');
+        }
         $this->query($words);
     }
 
     /**
-     * Update priority, limit-at, and max-limit on a Simple Queue entry by RouterOS .id.
+     * Update priority, limit-at, max-limit, and optionally disabled state on a Simple Queue entry.
      */
-    public function updateSimpleQueue(string $queueId, string $priority, string $limitAt, string $maxLimit): void
-    {
+    public function updateSimpleQueue(
+        string $queueId,
+        string $priority,
+        string $limitAt,
+        string $maxLimit,
+        ?bool $disabled = null
+    ): void {
         $words = ['/queue/simple/set', "=.id={$queueId}"];
         if ($priority !== '') {
             $words[] = "=priority={$priority}";
@@ -389,6 +402,9 @@ class MikrotikService
         }
         if ($maxLimit !== '') {
             $words[] = "=max-limit={$maxLimit}";
+        }
+        if ($disabled !== null) {
+            $words[] = '=disabled=' . ($disabled ? 'yes' : 'no');
         }
         $this->query($words);
     }

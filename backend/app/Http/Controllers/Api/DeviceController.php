@@ -9,6 +9,7 @@ use App\Http\Resources\DeviceLogResource;
 use App\Http\Resources\DeviceResource;
 use App\Models\Device;
 use App\Models\DeviceLog;
+use App\Services\AuditNotificationService;
 use App\Services\CiscoSshService;
 use App\Services\DeviceCredentialService;
 use App\Services\MikrotikService;
@@ -65,6 +66,15 @@ class DeviceController extends Controller
             ['added_by_user_id' => $request->user()->id]
         );
 
+        AuditNotificationService::notify(
+            $request->user(),
+            'Manajemen Perangkat',
+            'Tambah Perangkat Baru',
+            "{$device->name}" . ($device->ip_address ? " ({$device->ip_address})" : ''),
+            'Tipe: ' . ($device->type ?? '-') . ' · Vendor: ' . ($device->vendor ?? '-'),
+            '➕'
+        );
+
         return response()->json(new DeviceResource($device), 201);
     }
 
@@ -110,6 +120,15 @@ class DeviceController extends Controller
             'metadata'   => ['updated_fields' => array_keys($request->validated())],
         ]);
 
+        AuditNotificationService::notify(
+            $request->user(),
+            'Manajemen Perangkat',
+            'Edit Perangkat',
+            "{$device->name}" . ($device->ip_address ? " ({$device->ip_address})" : ''),
+            'Field diubah: ' . implode(', ', array_keys($request->validated())),
+            '✏️'
+        );
+
         return response()->json(new DeviceResource($device->fresh()));
     }
 
@@ -123,6 +142,15 @@ class DeviceController extends Controller
         $deviceIp   = $device->ip_address;
 
         $device->delete();
+
+        AuditNotificationService::notify(
+            $request->user(),
+            'Manajemen Perangkat',
+            'Hapus Perangkat',
+            "{$deviceName}" . ($deviceIp ? " ({$deviceIp})" : ''),
+            'Perangkat dihapus dari NMS.',
+            '🗑️'
+        );
 
         return response()->json([
             'message' => "Device '{$deviceName}' ({$deviceIp}) berhasil dihapus.",
@@ -140,7 +168,17 @@ class DeviceController extends Controller
             'ids.*' => ['integer', 'exists:devices,id'],
         ]);
 
+        $names = Device::whereIn('id', $request->ids)->pluck('name')->all();
         $count = Device::whereIn('id', $request->ids)->delete();
+
+        AuditNotificationService::notify(
+            $request->user(),
+            'Manajemen Perangkat',
+            "Bulk Hapus {$count} Perangkat",
+            implode(', ', array_slice($names, 0, 5)) . (count($names) > 5 ? ' …' : ''),
+            "Total {$count} perangkat dihapus sekaligus.",
+            '🗑️'
+        );
 
         return response()->json([
             'message' => "Berhasil menghapus {$count} perangkat.",

@@ -1,20 +1,23 @@
 import { NavLink } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { LayoutDashboard, Monitor, Network, Zap, Map, Settings, SlidersHorizontal } from 'lucide-react'
+import { LayoutDashboard, Monitor, Network, Zap, Map, Settings } from 'lucide-react'
+import { useAuth } from '../../context/AuthContext'
 
 const NAV_ITEMS = [
-  { to: '/dashboard',   icon: <LayoutDashboard size={18} />,   label: 'Dashboard' },
-  { to: '/devices',     icon: <Monitor size={18} />,           label: 'Devices'   },
-  { to: '/queue-modes', icon: <SlidersHorizontal size={18} />, label: 'Modes'     },
-  { to: '/topology',    icon: <Network size={18} />,           label: 'Topology'  },
-  { to: '/areas',       icon: <Map size={18} />,               label: 'Maps'      },
-  { to: '/settings',    icon: <Settings size={18} />,          label: 'Settings'  },
+  { to: '/dashboard', icon: <LayoutDashboard size={18} />, label: 'Dashboard' },
+  { to: '/devices',   icon: <Monitor  size={18} />, label: 'Devices'   },
+  { to: '/topology',  icon: <Network  size={18} />, label: 'Topology'  },
+  { to: '/areas',     icon: <Map      size={18} />, label: 'Maps'      },
+  { to: '/settings',  icon: <Settings size={18} />, label: 'Settings', requireAny: ['settings.manage', 'users.manage'] },
 ]
 
 /**
  * FloatingNavbar - Modern floating bottom navigation pill bar.
  */
 export default function FloatingNavbar() {
+  const { canAny } = useAuth()
+  const visibleItems = NAV_ITEMS.filter(item => !item.requireAny || canAny(item.requireAny))
+
   return (
     <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-auto">
       <motion.div
@@ -28,8 +31,8 @@ export default function FloatingNavbar() {
           <div className="w-7 h-7 rounded-full bg-zinc-900 flex items-center justify-center shadow-sm">
             <Zap size={14} className="text-white" />
           </div>
-          <span className="font-display font-bold text-xs text-slate-900 hidden sm:inline-block">
-            NMS
+          <span className="font-display font-bold text-xs text-slate-900 hidden sm:inline-block tracking-tight">
+            Nemesis
           </span>
         </div>
 
@@ -38,7 +41,7 @@ export default function FloatingNavbar() {
 
         {/* Nav items */}
         <nav className="flex items-center gap-1">
-          {NAV_ITEMS.map((item) => (
+          {visibleItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

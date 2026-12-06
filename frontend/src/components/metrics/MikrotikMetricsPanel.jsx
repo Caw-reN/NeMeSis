@@ -1,11 +1,14 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { RefreshCw, Cpu, MemoryStick, Wifi, Network, Users, Clock, AlertTriangle } from 'lucide-react'
 import InterfaceTable from './InterfaceTable'
 import MikrotikQueuePanel from './MikrotikQueuePanel'
+import MikrotikQueueModesManager from './MikrotikQueueModesManager'
 import MikrotikTrafficPanel from './MikrotikTrafficPanel'
 import { metricsService } from '../../services/metrics.service'
 import { mikrotikTrafficStore } from '../../services/mikrotikTrafficStore'
+import { useAuth } from '../../context/AuthContext'
 import { toast } from '../../utils/toast'
 import ConfigConfirmationModal from '../ui/ConfigConfirmationModal'
 import DataTable from '../ui/DataTable'
@@ -27,12 +30,32 @@ const REFRESH_INTERVAL_MS = 30_000
  *   deviceId   - device DB id
  *   deviceName - display name for the header
  */
+const VALID_TABS = new Set(['interfaces', 'queues', 'queue_modes', 'dhcp', 'routing'])
+
 export default function MikrotikMetricsPanel({ deviceId, deviceName }) {
+  const { can } = useAuth()
+  const canManageModes  = can('queue_modes.manage')
+  const canTogglePort   = can('device_config.manage')
+
+  const [searchParams] = useSearchParams()
+  const initialTabParam = searchParams.get('tab')
+
   const [metrics, setMetrics]   = useState(null)
   const [loading, setLoading]   = useState(true)
   const [error,   setError]     = useState(null)
   const [lastAt,  setLastAt]    = useState(null)
-  const [tab,     setTab]       = useState('interfaces') // interfaces | queues | dhcp | routing
+  const [tab,     setTab]       = useState(() =>
+    VALID_TABS.has(initialTabParam) && (initialTabParam !== 'queue_modes' || canManageModes)
+      ? initialTabParam
+      : 'interfaces'
+  ) // interfaces | queues | queue_modes | dhcp | routing
+
+  useEffect(() => {
+    const param = searchParams.get('tab')
+    if (param && VALID_TABS.has(param) && (param !== 'queue_modes' || canManageModes)) {
+      setTab(param)
+    }
+  }, [searchParams, canManageModes])
   const [selectedTrafficIfaces, setSelectedTrafficIfaces] = useState(
     () => mikrotikTrafficStore.getState(deviceId).selectedInterfaces
   )
@@ -206,7 +229,8 @@ export default function MikrotikMetricsPanel({ deviceId, deviceName }) {
                 badge: hasOverloadedQueue ? 'OVERLOAD' : null,
                 badgeColor: 'bg-rose-500 text-white animate-pulse'
               },
-              { id: 'dhcp',       label: `DHCP Leases (${metrics.dhcp_leases?.length ?? 0})` },
+              ...(canManageModes ? [{ id: 'queue_modes', label: 'Queue Modes' }] : []),
+              { id: 'dhcp',        label: `DHCP Leases (${metrics.dhcp_leases?.length ?? 0})` },
               { id: 'routing',    label: `Routes (${metrics.routing_table?.length ?? 0})` },
             ].map(t => (
               <button
@@ -240,7 +264,7 @@ export default function MikrotikMetricsPanel({ deviceId, deviceName }) {
                 <InterfaceTable
                   interfaces={metrics.interfaces ?? []}
                   vendor="mikrotik"
-                  onTogglePort={handleTogglePort}
+                  onTogglePort={canTogglePort ? handleTogglePort : undefined}
                   selectedInterfaces={selectedTrafficIfaces}
                   onSelectInterface={handleSelectTrafficInterface}
                 />
@@ -251,6 +275,15 @@ export default function MikrotikMetricsPanel({ deviceId, deviceName }) {
                   queuesData={metrics.queues}
                   threshold={metrics.queues?.threshold_percent ?? 90}
                   onRefreshMetrics={() => fetchMetrics(true)}
+                  onManageModes={canManageModes ? () => setTab('queue_modes') : undefined}
+                />
+              )}
+              {tab === 'queue_modes' && canManageModes && (
+                <MikrotikQueueModesManager
+                  deviceId={deviceId}
+                  deviceName={deviceName || metrics.device_name}
+                  deviceIp={metrics.ip_address}
+                  onModeApplied={() => fetchMetrics(true)}
                 />
               )}
               {tab === 'dhcp' && (

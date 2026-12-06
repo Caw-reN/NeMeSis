@@ -66,5 +66,12 @@ export const queueModeService = {
     })
     return data
   },
+
+  updateSingleQueue: async (deviceId, payload) => {
+    const { data } = await api.post(`/api/devices/${deviceId}/queues/update`, payload, {
+      timeout: 15_000,
+    })
+    return data
+  },
 }
 

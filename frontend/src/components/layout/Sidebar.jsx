@@ -71,7 +71,7 @@ function SidebarContent({ onNavClick }) {
             <Zap size={15} className="text-white" />
           </div>
           <div>
-            <p className="font-display font-bold text-slate-900 text-sm leading-none">NMS</p>
+            <p className="font-display font-bold text-slate-900 text-sm leading-none">Nemesis</p>
             <p className="text-xs text-slate-400 mt-0.5">Command Center</p>
           </div>
         </div>
@@ -107,7 +107,7 @@ function SidebarContent({ onNavClick }) {
           <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
           <span className="text-xs text-slate-400">Worker active</span>
         </div>
-        <p className="text-xs text-slate-300 mt-1">NMS v0.2.0 - Fase 2</p>
+        <p className="text-xs text-slate-300 mt-1">Nemesis Command Center</p>
       </div>
     </div>
   )

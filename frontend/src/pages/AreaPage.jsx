@@ -4,12 +4,15 @@ import { Plus, Trash2, Map, Image as ImageIcon } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import Modal from '../components/ui/Modal'
 import { areasService } from '../services/areas.service'
+import { useAuth } from '../context/AuthContext'
 import { toast } from '../utils/toast'
 // Let's rely on standard backend storage URL. The backend serves storage at /storage/...
 const STORAGE_URL = 'http://localhost:8000/storage/'
 
 export default function AreaPage() {
   const navigate = useNavigate()
+  const { can }  = useAuth()
+  const canManageTopology = can('topology.manage')
   const [areas, setAreas] = useState([])
   const [loading, setLoading] = useState(true)
   const [modalOpen, setModalOpen] = useState(false)
@@ -62,11 +65,13 @@ export default function AreaPage() {
           <h2 className="font-display font-bold text-slate-900">Area Maps</h2>
           <p className="text-xs text-slate-500">Manage floor plans and physical zones.</p>
         </div>
-        <div className="ml-auto">
-          <button onClick={() => { setForm({ name: '', description: '' }); setModalOpen(true) }} className="flex items-center gap-2 text-sm text-white bg-zinc-900 hover:bg-zinc-700 rounded-xl px-4 py-2 transition">
-            <Plus size={16} /> Create Area
-          </button>
-        </div>
+        {canManageTopology && (
+          <div className="ml-auto">
+            <button onClick={() => { setForm({ name: '', description: '' }); setModalOpen(true) }} className="flex items-center gap-2 text-sm text-white bg-zinc-900 hover:bg-zinc-700 rounded-xl px-4 py-2 transition cursor-pointer">
+              <Plus size={16} /> Create Area
+            </button>
+          </div>
+        )}
       </div>
 
       {loading ? (
@@ -101,9 +106,11 @@ export default function AreaPage() {
                     <h3 className="font-bold text-slate-800">{area.name}</h3>
                     <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{area.description || 'No description.'}</p>
                   </div>
-                  <button onClick={() => setDeleteTarget(area)} className="text-slate-400 hover:text-rose-500 p-1 rounded transition">
-                    <Trash2 size={14} />
-                  </button>
+                  {canManageTopology && (
+                    <button onClick={() => setDeleteTarget(area)} className="text-slate-400 hover:text-rose-500 p-1 rounded transition cursor-pointer">
+                      <Trash2 size={14} />
+                    </button>
+                  )}
                 </div>
                 <div className="mt-auto pt-4 flex items-center gap-2">
                   <span className="text-xs font-semibold bg-slate-100 text-slate-600 px-2 py-1 rounded-md">
