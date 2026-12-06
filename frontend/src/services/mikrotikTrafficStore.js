@@ -5,7 +5,7 @@ export const LIVE_WINDOW_MS         = 5 * 60 * 1000 // Last 5 minutes
 export const MAX_LIVE_POINTS        = 150
 const BG_POLL_IDLE_STOP_MS          = 5 * 60 * 1000 // Keep polling up to 5m after leaving page
 
-const STORAGE_PREFIX = 'nms_mk_traffic_v1_'
+const STORAGE_PREFIX = 'nms_mk_traffic_v2_'
 
 /**
  * In-memory + sessionStorage store for MikroTik live 5-minute traffic.
@@ -24,8 +24,8 @@ function storageKey(deviceId) {
 function pruneSeries(series, refMs = Date.now()) {
   const cutoff = refMs - LIVE_WINDOW_MS
   const filtered = series.filter(pt => {
-    const t = pt._tsMs ?? Date.parse(pt.timestamp) ?? 0
-    return t >= cutoff
+    const t = typeof pt._tsMs === 'number' ? pt._tsMs : 0
+    return t >= cutoff && t <= refMs + 60_000
   })
   return filtered.length > MAX_LIVE_POINTS
     ? filtered.slice(filtered.length - MAX_LIVE_POINTS)
@@ -153,15 +153,14 @@ function scheduleNextPoll(entry) {
     entry.pollingInFlight = true
     try {
       const sample = await metricsService.getMikrotikTrafficLive(entry.deviceId)
-      const tsMs = Date.parse(sample.timestamp) || Date.now()
+      // Always use local browser receive clock for _tsMs so clock skew between
+      // VPS server and user device NEVER falsely prunes the 5-minute rolling buffer.
+      const nowMs = Date.now()
       const last = entry.series[entry.series.length - 1]
       const lastMs = last?._tsMs ?? 0
+      const tsMs = nowMs > lastMs ? nowMs : lastMs + 1
 
-      if (tsMs > lastMs) {
-        entry.series = pruneSeries([...entry.series, { ...sample, _tsMs: tsMs }], tsMs)
-      } else {
-        entry.series = pruneSeries(entry.series, tsMs)
-      }
+      entry.series = pruneSeries([...entry.series, { ...sample, _tsMs: tsMs }], tsMs)
 
       entry.liveError = null
       entry.lastUpdated = sample.label || new Date().toLocaleTimeString()
@@ -242,13 +241,13 @@ export const mikrotikTrafficStore = {
   seedSample(deviceId, sample) {
     if (!sample?.interfaces) return
     const entry = getOrCreateEntry(deviceId)
-    const tsMs = Date.parse(sample.timestamp) || Date.now()
+    const nowMs = Date.now()
     const last = entry.series[entry.series.length - 1]
     const lastMs = last?._tsMs ?? 0
 
     // Only append if newer than the most recent stored sample (by at least 1s)
-    if (tsMs > lastMs + 1000) {
-      entry.series = pruneSeries([...entry.series, { ...sample, _tsMs: tsMs }], tsMs)
+    if (nowMs > lastMs + 1000) {
+      entry.series = pruneSeries([...entry.series, { ...sample, _tsMs: nowMs }], nowMs)
       entry.lastUpdated = sample.label || new Date().toLocaleTimeString()
       saveToStorage(entry.deviceId, entry)
       notify(entry)

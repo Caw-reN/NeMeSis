@@ -223,14 +223,34 @@ function CustomDropdown({
   )
 }
 
+const DASH_PREFS_KEY = 'nms_dash_traffic_prefs_v1'
+
+function readDashPrefs() {
+  try {
+    return JSON.parse(sessionStorage.getItem(DASH_PREFS_KEY) || '{}') || {}
+  } catch {
+    return {}
+  }
+}
+
+function writeDashPrefs(patch) {
+  try {
+    const next = { ...readDashPrefs(), ...patch }
+    sessionStorage.setItem(DASH_PREFS_KEY, JSON.stringify(next))
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export default function DashboardTrafficWidget({
   routers = [],
   topInterfacesMap = {},
   loading = false,
 }) {
-  const [selectedRouterId, setSelectedRouterId] = useState('')
-  const [selectedIface, setSelectedIface]       = useState('')
-  const [range, setRange]                       = useState('live')
+  const initialPrefs = useMemo(() => readDashPrefs(), [])
+  const [selectedRouterId, setSelectedRouterId] = useState(initialPrefs.routerId || '')
+  const [selectedIface, setSelectedIfaceState]  = useState('')
+  const [range, setRange]                       = useState(initialPrefs.range || 'live')
   const [isPaused, setIsPaused]                 = useState(false)
   const [liveSeries, setLiveSeries]             = useState([])
   const [cardSizes, setCardSizes]               = useState({})
@@ -304,9 +324,22 @@ export default function DashboardTrafficWidget({
     }
   }, [deviceId, activeRouter?.status]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const setSelectedIface = useCallback((ifaceOrUpdater) => {
+    setSelectedIfaceState(prev => {
+      const next = typeof ifaceOrUpdater === 'function' ? ifaceOrUpdater(prev) : ifaceOrUpdater
+      if (deviceId && next) {
+        const cur = readDashPrefs()
+        const ifaceByRouter = { ...(cur.ifaceByRouter || {}), [deviceId]: next }
+        writeDashPrefs({ ifaceByRouter })
+      }
+      return next
+    })
+  }, [deviceId])
+
   // Handle timeframe switch
   const handleRangeChange = useCallback((nextRange) => {
     setRange(nextRange)
+    writeDashPrefs({ range: nextRange })
     if (deviceId && nextRange === 'live') {
       mikrotikTrafficStore.setRange(deviceId, 'live')
     }
@@ -392,13 +425,14 @@ export default function DashboardTrafficWidget({
   // Keep selected interface valid whenever router or available list changes
   useEffect(() => {
     if (!deviceId) {
-      setSelectedIface('')
+      setSelectedIfaceState('')
       return
     }
-    const saved = mikrotikTrafficStore.getState(deviceId).selectedInterfaces?.[0]
-    setSelectedIface(prev => {
+    setSelectedIfaceState(prev => {
       if (prev && availableInterfaces.includes(prev)) return prev
-      return pickDefaultInterface(availableInterfaces, topInterfaces, saved)
+      const savedDash = readDashPrefs().ifaceByRouter?.[deviceId]
+      const savedStore = mikrotikTrafficStore.getState(deviceId).selectedInterfaces?.[0]
+      return pickDefaultInterface(availableInterfaces, topInterfaces, savedDash || savedStore)
     })
   }, [deviceId, availableInterfaces, topInterfaces])
 
@@ -522,7 +556,8 @@ export default function DashboardTrafficWidget({
                 options={routers.map(r => ({ value: String(r.id), label: r.name, sub: r.ip_address }))}
                 onChange={(val) => {
                   setSelectedRouterId(val)
-                  setSelectedIface('')
+                  writeDashPrefs({ routerId: val })
+                  setSelectedIfaceState('')
                 }}
                 placeholder="Pilih router..."
                 buttonClassName="w-full sm:w-auto sm:max-w-[160px]"
