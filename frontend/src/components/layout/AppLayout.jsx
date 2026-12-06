@@ -22,7 +22,7 @@ export default function AppLayout() {
 
       {/* Main content area - fills full screen */}
       <main className={`absolute inset-0 w-full h-full overflow-y-auto overflow-x-hidden${
-        isFullBleed ? '' : ' px-3 py-3 sm:p-4 lg:p-6 pt-20 sm:pt-24 pb-24 sm:pb-28'
+        isFullBleed ? '' : ' px-3 sm:px-4 lg:px-6 pt-20 sm:pt-24 pb-28 sm:pb-32'
       }`}>
         <Outlet />
       </main>
