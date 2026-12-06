@@ -445,7 +445,7 @@ export default function DevicesPage() {
                 className="break-inside-avoid bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"
               >
                 {/* Compact Group Header */}
-                <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between gap-2">
+                <div className="px-3.5 py-2.5 border-b border-slate-200 bg-slate-100/90 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0">
                       <DeviceTypeIcon type={type} size={13} className="text-slate-700" />
@@ -573,7 +573,7 @@ export default function DevicesPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <tr className="border-b border-slate-200 bg-slate-100/90 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                   <th className="py-2.5 px-4">Perangkat</th>
                   <th className="py-2.5 px-3">Tipe & Vendor</th>
                   <th className="py-2.5 px-3">Lokasi</th>
