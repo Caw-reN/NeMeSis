@@ -12,7 +12,7 @@ class Role extends Model
             'key'         => 'monitoring.view',
             'group'       => 'Monitoring',
             'label'       => 'Lihat Monitoring & Dashboard',
-            'description' => 'Melihat Dashboard, daftar & detail perangkat, grafik trafik, metrik, log, topologi, dan peta area.',
+            'description' => 'Melihat Dashboard, daftar & detail perangkat, grafik trafik, metrik, log, dan topologi.',
         ],
         [
             'key'         => 'devices.manage',
@@ -46,9 +46,9 @@ class Role extends Model
         ],
         [
             'key'         => 'topology.manage',
-            'group'       => 'Peta & Topologi',
-            'label'       => 'Edit Topology & Area Maps',
-            'description' => 'Discover topologi, tambah/edit/hapus link & shape, simpan posisi node, serta kelola Area Maps.',
+            'group'       => 'Topologi',
+            'label'       => 'Edit Topologi Jaringan',
+            'description' => 'Discover topologi, tambah/edit/hapus link & shape, dan simpan posisi node.',
         ],
         [
             'key'         => 'settings.manage',

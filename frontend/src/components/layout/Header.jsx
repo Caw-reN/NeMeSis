@@ -12,7 +12,6 @@ const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
   '/devices':   'Devices',
   '/topology':  'Topology Map',
-  '/areas':     'Area Maps',
   '/settings':  'Settings',
 }
 

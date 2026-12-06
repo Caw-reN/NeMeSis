@@ -143,11 +143,6 @@ class Device extends Model
         return $query->where('snmp_enabled', true);
     }
 
-    public function area()
-    {
-        return $this->belongsTo(Area::class);
-    }
-
     public function deviceType()
     {
         return $this->belongsTo(DeviceType::class, 'type', 'name');

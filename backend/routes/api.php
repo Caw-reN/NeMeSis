@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\Api\AreaController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DeviceConfigController;
@@ -56,9 +55,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('devices/{device}/interfaces', [DeviceController::class, 'interfaces']);
         Route::get('device_types',                [DeviceTypeController::class, 'index']);
 
-        Route::get('topology',     [TopologyController::class, 'index']);
-        Route::get('areas',        [AreaController::class, 'index']);
-        Route::get('areas/{area}', [AreaController::class, 'show']);
+        Route::get('topology', [TopologyController::class, 'index']);
 
         // Metrics — Read Mode, Queues & Traffic
         Route::get('devices/{device}/metrics/mikrotik',                 [MetricsController::class, 'mikrotik']);
@@ -126,7 +123,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     });
 
     // ---------------------------------------------------------------------
-    // Topology & Area Maps Editing (topology.manage)
+    // Topology Editing (topology.manage)
     // ---------------------------------------------------------------------
     Route::middleware('permission:topology.manage')->group(function () {
         Route::post('topology/discover',         [TopologyController::class, 'discover']);
@@ -138,12 +135,6 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::put('topology/shapes/{shape}',    [TopologyController::class, 'updateShape']);
         Route::delete('topology/shapes/{shape}', [TopologyController::class, 'destroyShape']);
         Route::post('topology/positions',        [TopologyController::class, 'savePositions']);
-
-        Route::post('areas',                     [AreaController::class, 'store']);
-        Route::put('areas/{area}',               [AreaController::class, 'update']);
-        Route::patch('areas/{area}',             [AreaController::class, 'update']);
-        Route::delete('areas/{area}',            [AreaController::class, 'destroy']);
-        Route::post('areas/{area}/upload-image', [AreaController::class, 'uploadImage']);
     });
 
     // ---------------------------------------------------------------------
