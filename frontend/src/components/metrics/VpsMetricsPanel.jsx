@@ -248,7 +248,7 @@ export default function VpsMetricsPanel({ deviceId, deviceName }) {
       {/* CPU + RAM + Disk */}
       <div className={data.disk && data.disk.total_gb > 0 ? "grid grid-cols-1 md:grid-cols-3 gap-4" : "grid grid-cols-1 md:grid-cols-2 gap-4"}>
         {/* CPU */}
-        <StatCard icon={Cpu} label="CPU Usage" color="indigo">
+        <StatCard icon={Cpu} label={cpu?.cores ? `CPU Usage (${cpu.cores} Core)` : 'CPU Usage'} color="indigo">
           <div className="space-y-3">
             <CircularProgress value={cpu?.used_pct ?? 0} color="indigo" label="CPU" />
             

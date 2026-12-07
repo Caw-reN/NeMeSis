@@ -156,6 +156,7 @@ class VpsMetricsController extends Controller
                 'system_pct' => round($row->cpu_system, 1),
                 'idle_pct' => round($row->cpu_idle, 1),
                 'used_pct' => $cpuUsedPct,
+                'cores' => property_exists($row, 'cpu_cores') && $row->cpu_cores ? (int) $row->cpu_cores : null,
             ],
 
             'memory' => [

@@ -30,8 +30,10 @@ const (
 	oidSysName   = "1.3.6.1.2.1.1.5.0"
 	oidSysUptime = "1.3.6.1.2.1.1.3.0"
 
-	// HOST-RESOURCES-MIB — hrStorageTable (disk)
-	oidHrStorageTable = "1.3.6.1.2.1.25.2.3"
+	// HOST-RESOURCES-MIB — hrStorageTable (disk) & hrProcessorTable (CPU cores)
+	oidHrStorageTable   = "1.3.6.1.2.1.25.2.3"
+	oidHrProcessorFrwID = "1.3.6.1.2.1.25.3.3.1.1"
+	oidHrProcessorLoad  = "1.3.6.1.2.1.25.3.3.1.2"
 
 	// IF-MIB — ifTable (network interfaces)
 	oidIfDescr    = "1.3.6.1.2.1.2.2.1.2"
@@ -132,6 +134,9 @@ func PollVpsMetrics(device database.DeviceRecord) {
 		}
 	}
 
+	// ── CPU Cores — hrProcessorTable walk ──────────────────────────────────────
+	rec.CpuCores = pollCpuCores(g)
+
 	// ── Disk — hrStorageTable walk ─────────────────────────────────────────────
 	rec.DiskPartitions = pollDiskPartitions(g)
 
@@ -147,12 +152,27 @@ func PollVpsMetrics(device database.DeviceRecord) {
 	// ── Check thresholds & send Telegram alerts if needed ─────────────────────
 	go CheckVpsAlerts(device, rec)
 
-	logger.Infof("🖥️  VPS %s (%s) — CPU: %.0f%% idle | RAM: %s/%s | Disk: %d partitions",
+	logger.Infof("🖥️  VPS %s (%s) — CPU: %.0f%% idle (%d cores) | RAM: %s/%s | Disk: %d partitions",
 		device.Name, device.IPAddress,
-		rec.CpuIdle,
+		rec.CpuIdle, rec.CpuCores,
 		formatKB(rec.MemTotalKB-rec.MemFreeKB), formatKB(rec.MemTotalKB),
 		len(rec.DiskPartitions),
 	)
+}
+
+// ─── CPU Cores ────────────────────────────────────────────────────────────────
+
+// pollCpuCores counts logical CPU cores exposed in HOST-RESOURCES-MIB::hrProcessorTable.
+func pollCpuCores(g *gosnmp.GoSNMP) int {
+	pdus, err := g.BulkWalkAll(oidHrProcessorFrwID)
+	if err == nil && len(pdus) > 0 {
+		return len(pdus)
+	}
+	pdus, err = g.BulkWalkAll(oidHrProcessorLoad)
+	if err == nil && len(pdus) > 0 {
+		return len(pdus)
+	}
+	return 0
 }
 
 // ─── Disk Partitions ──────────────────────────────────────────────────────────

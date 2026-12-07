@@ -302,53 +302,56 @@ export default function DashboardPage() {
         loading={loading}
       />
 
-      {/* ROW 4: Compact Server Health (6 col) + Watchlist & Top Latency (6 col) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* Server / VPS Health — Compact inline 3-col CPU/RAM/Disk bars */}
-        <section className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="p-1.5 rounded-lg bg-sky-50 text-sky-600 shrink-0">
-                <Server size={15} />
-              </div>
-              <div className="min-w-0">
-                <h2 className="font-display font-bold text-slate-900 text-sm truncate">Kesehatan Server / VPS</h2>
-                <p className="text-[11px] text-slate-400 truncate">CPU, RAM & Disk via SNMP</p>
-              </div>
+      {/* ROW 4: Full-Width Kesehatan Server / VPS (2–3 columns per row, zero stretched whitespace) */}
+      <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="p-1.5 rounded-lg bg-sky-50 text-sky-600 shrink-0">
+              <Server size={15} />
             </div>
-            <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full shrink-0">
-              {serverHealth.length} server
-            </span>
+            <div className="min-w-0">
+              <h2 className="font-display font-bold text-slate-900 text-sm truncate">Kesehatan Server / VPS</h2>
+              <p className="text-[11px] text-slate-400 truncate">CPU, RAM & Disk via SNMP</p>
+            </div>
           </div>
+          <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full shrink-0">
+            {serverHealth.length} server
+          </span>
+        </div>
 
-          {loading ? (
-            <div className="space-y-2.5">
-              {[1, 2].map(i => <div key={i} className="h-20 bg-slate-100 rounded-xl animate-pulse" />)}
-            </div>
-          ) : serverHealth.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center py-6 text-center text-slate-400">
-              <Server size={24} className="mb-1.5 text-slate-300" />
-              <p className="text-xs font-medium text-slate-500">Belum ada perangkat Server / VPS</p>
-            </div>
-          ) : (
-            <div className="space-y-2.5 flex-1">
-              {serverHealth.map(srv => (
+        {loading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {[1, 2, 3].map(i => <div key={i} className="h-24 bg-slate-100 rounded-xl animate-pulse" />)}
+          </div>
+        ) : serverHealth.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-6 text-center text-slate-400">
+            <Server size={24} className="mb-1.5 text-slate-300" />
+            <p className="text-xs font-medium text-slate-500">Belum ada perangkat Server / VPS</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {serverHealth.map(srv => {
+              const cpuDetail = srv.cpu_cores
+                ? `${srv.cpu_cores} Core`
+                : (srv.status === 'up' ? 'Normal' : 'Offline')
+
+              return (
                 <Link
                   key={srv.device_id}
                   to={`/devices/${srv.device_id}`}
-                  className="block rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-slate-50 hover:border-slate-300 p-2.5 transition-all"
+                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-slate-50 hover:border-slate-300 p-3 transition-all"
                 >
-                  <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className={`w-2 h-2 rounded-full shrink-0 ${
                         srv.status === 'up' ? 'bg-emerald-500' : 'bg-rose-500'
                       }`} />
-                      <span className="text-xs font-bold text-slate-900 truncate">{srv.name}</span>
-                      <span className="text-[11px] font-mono text-slate-400 hidden sm:inline truncate">
+                      <span className="text-xs font-bold text-slate-900 truncate" title={srv.name}>{srv.name}</span>
+                      <span className="text-[11px] font-mono text-slate-400 truncate">
                         {srv.ip_address}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       {srv.uptime_human && (
                         <span className="text-[10px] text-slate-400 hidden sm:inline">
                           Up {srv.uptime_human}
@@ -369,7 +372,7 @@ export default function DashboardPage() {
                         icon={<Cpu size={11} />}
                         label="CPU"
                         pct={srv.cpu_used_pct}
-                        detail={srv.status === 'up' ? 'Normal' : 'Offline'}
+                        detail={cpuDetail}
                       />
                       <CompactGauge
                         icon={<MemoryStick size={11} />}
@@ -385,92 +388,93 @@ export default function DashboardPage() {
                       />
                     </div>
                   ) : (
-                    <p className="text-[11px] text-slate-400 italic py-1">
+                    <div className="flex items-center h-[52px] px-2.5 rounded-lg bg-white/70 border border-dashed border-slate-200 text-[11px] text-slate-400 italic">
                       Belum ada data SNMP untuk server ini.
-                    </p>
+                    </div>
                   )}
                 </Link>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Watchlist & Top Latency — Compact 2-column grid of device chips */}
-        <section className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="p-1.5 rounded-lg bg-rose-50 text-rose-600 shrink-0">
-                <Gauge size={15} />
-              </div>
-              <div className="min-w-0">
-                <h2 className="font-display font-bold text-slate-900 text-sm truncate">Watchlist & Top Latency</h2>
-                <p className="text-[11px] text-slate-400 truncate">Perangkat DOWN & ping tertinggi</p>
-              </div>
-            </div>
-            {(s?.down_devices ?? 0) > 0 ? (
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 shrink-0">
-                {s.down_devices} DOWN
-              </span>
-            ) : (
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 shrink-0">
-                Semua UP
-              </span>
-            )}
+              )
+            })}
           </div>
+        )}
+      </section>
 
-          {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {[1, 2, 3, 4, 5, 6].map(i => <div key={i} className="h-12 bg-slate-100 rounded-xl animate-pulse" />)}
+      {/* ROW 5: Full-Width Watchlist & Top Latency (3 columns on desktop, zero dead space) */}
+      <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="p-1.5 rounded-lg bg-rose-50 text-rose-600 shrink-0">
+              <Gauge size={15} />
             </div>
-          ) : watchlist.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center py-6 text-center text-slate-400">
-              <CheckCircle2 size={26} className="mb-1.5 text-emerald-400" />
-              <p className="text-xs font-medium text-slate-600">Semua perangkat berjalan mulus</p>
+            <div className="min-w-0">
+              <h2 className="font-display font-bold text-slate-900 text-sm truncate">Watchlist & Top Latency</h2>
+              <p className="text-[11px] text-slate-400 truncate">Perangkat DOWN & ping tertinggi</p>
             </div>
+          </div>
+          {(s?.down_devices ?? 0) > 0 ? (
+            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 shrink-0">
+              {s.down_devices} DOWN
+            </span>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1 content-start">
-              {watchlist.map(dev => {
-                const isDown = dev.status === 'down'
-                return (
-                  <Link
-                    key={dev.id}
-                    to={`/devices/${dev.id}`}
-                    className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border transition-all ${
-                      isDown
-                        ? 'bg-rose-50/80 border-rose-200 hover:bg-rose-50'
-                        : 'bg-slate-50/60 border-slate-200/80 hover:bg-slate-50 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
-                        isDown ? 'bg-rose-100 text-rose-600' : 'bg-white border border-slate-200 text-slate-500'
-                      }`}>
-                        {isDown ? <WifiOff size={12} /> : <Activity size={12} />}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900 truncate" title={dev.name}>{dev.name}</p>
-                        <p className="text-[10px] font-mono text-slate-400 truncate">
-                          {dev.ip_address}
-                        </p>
-                      </div>
-                    </div>
-
-                    {isDown ? (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-600 text-white shrink-0">
-                        DOWN
-                      </span>
-                    ) : (
-                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border tabular-nums shrink-0 ${getLatencyBadge(dev.latency_ms)}`}>
-                        {dev.latency_ms} ms
-                      </span>
-                    )}
-                  </Link>
-                )
-              })}
-            </div>
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 shrink-0">
+              Semua UP
+            </span>
           )}
-        </section>
-      </div>
+        </div>
+
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {[1, 2, 3, 4, 5, 6].map(i => <div key={i} className="h-12 bg-slate-100 rounded-xl animate-pulse" />)}
+          </div>
+        ) : watchlist.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-6 text-center text-slate-400">
+            <CheckCircle2 size={26} className="mb-1.5 text-emerald-400" />
+            <p className="text-xs font-medium text-slate-600">Semua perangkat berjalan mulus</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {watchlist.map(dev => {
+              const isDown = dev.status === 'down'
+              return (
+                <Link
+                  key={dev.id}
+                  to={`/devices/${dev.id}`}
+                  className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border transition-all ${
+                    isDown
+                      ? 'bg-rose-50/80 border-rose-200 hover:bg-rose-50'
+                      : 'bg-slate-50/60 border-slate-200/80 hover:bg-slate-50 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
+                      isDown ? 'bg-rose-100 text-rose-600' : 'bg-white border border-slate-200 text-slate-500'
+                    }`}>
+                      {isDown ? <WifiOff size={12} /> : <Activity size={12} />}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 truncate" title={dev.name}>{dev.name}</p>
+                      <p className="text-[10px] font-mono text-slate-400 truncate">
+                        {dev.ip_address}
+                        {isDown && dev.last_seen_human ? ` · ${dev.last_seen_human}` : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  {isDown ? (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-600 text-white shrink-0">
+                      DOWN
+                    </span>
+                  ) : (
+                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border tabular-nums shrink-0 ${getLatencyBadge(dev.latency_ms)}`}>
+                      {dev.latency_ms} ms
+                    </span>
+                  )}
+                </Link>
+              )
+            })}
+          </div>
+        )}
+      </section>
 
       {/* ROW 5: Unified Alerts & Config Activities (7 col) + Devices by Type & System Status (5 col) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
