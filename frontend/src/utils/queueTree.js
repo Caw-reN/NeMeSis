@@ -87,6 +87,22 @@ export function buildQueueHierarchy(items, { getName, getParent, collapsedSet = 
     }
   }
 
+  // Track all nodes reachable from roots so collapsed or search-filtered descendants
+  // are never mistakenly treated as isolated cycles and appended at root level.
+  const reachableFromRoots = new Set()
+  const markReachable = (item) => {
+    const name = String(getName(item) || '').trim()
+    if (!name || reachableFromRoots.has(name)) return
+    reachableFromRoots.add(name)
+    const kids = childrenMap.get(name) || []
+    for (const k of kids) {
+      markReachable(k)
+    }
+  }
+  for (const r of roots) {
+    markReachable(r)
+  }
+
   // DFS flatten with depth & branch info
   const result = []
   const visited = new Set()
@@ -128,15 +144,23 @@ export function buildQueueHierarchy(items, { getName, getParent, collapsedSet = 
     walk(r, 0)
   }
 
-  // Safety net: append any nodes that were part of an isolated cycle
+  // Safety net: append only nodes that are part of an isolated cycle (not reachable from any root)
   for (const item of items) {
     const name = String(getName(item) || '').trim()
-    if (name && !visited.has(name)) {
-      if (!q || name.toLowerCase().includes(q)) {
+    if (name && !reachableFromRoots.has(name) && !visited.has(name)) {
+      visited.add(name)
+      const parent = String(getParent(item) || '').trim()
+      const comment = String(item.comment || '').toLowerCase()
+      const matchesSearch =
+        !q ||
+        name.toLowerCase().includes(q) ||
+        parent.toLowerCase().includes(q) ||
+        comment.includes(q)
+      if (matchesSearch) {
         result.push({
           item,
           name,
-          parent: String(getParent(item) || '').trim(),
+          parent,
           depth: 0,
           hasChildren: false,
           descendantCount: 0,
@@ -177,5 +201,54 @@ export function getDescendantNames(items, parentName, { getName, getParent }) {
   }
 
   return out
+}
+
+/**
+ * Detect whether a Queue Tree root name represents Download, Upload, or Other.
+ */
+export function detectTreeDirection(name = '') {
+  const lower = String(name).toLowerCase()
+  if (/(download|down|\bdl\b|\brx\b)/.test(lower)) return 'download'
+  if (/(upload|up|\bul\b|\btx\b)/.test(lower)) return 'upload'
+  return 'other'
+}
+
+/**
+ * Group flattened hierarchy nodes (from buildQueueHierarchy) into root parent branches
+ * (sorted Download -> Upload -> Other) plus standalone root items without children.
+ */
+export function groupQueueHierarchy(nodes) {
+  const parentGroups = []
+  const standaloneRows = []
+  let currentGroup = null
+
+  for (const node of nodes) {
+    if (node.depth === 0) {
+      if (node.hasChildren) {
+        currentGroup = {
+          root: node,
+          children: [],
+          direction: detectTreeDirection(node.name),
+          originalIndex: parentGroups.length,
+        }
+        parentGroups.push(currentGroup)
+      } else {
+        currentGroup = null
+        standaloneRows.push(node)
+      }
+    } else if (currentGroup) {
+      currentGroup.children.push(node)
+    } else {
+      standaloneRows.push(node)
+    }
+  }
+
+  const dirOrder = { download: 0, upload: 1, other: 2 }
+  parentGroups.sort((a, b) => {
+    const diff = dirOrder[a.direction] - dirOrder[b.direction]
+    return diff !== 0 ? diff : a.originalIndex - b.originalIndex
+  })
+
+  return { parentGroups, standaloneRows }
 }
 

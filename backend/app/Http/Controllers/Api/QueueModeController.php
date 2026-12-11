@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\Device;
 use App\Models\DeviceLog;
 use App\Models\MikrotikQueueMode;
@@ -572,22 +573,36 @@ class QueueModeController extends Controller
             ? "Mode Queue diganti: '{$prevName}' → '{$mode->name}' oleh {$userName} (" . count($updatedNames) . " queue diperbarui)"
             : "Mode Queue '{$mode->name}' diterapkan oleh {$userName} (" . count($updatedNames) . " queue diperbarui)";
 
+        $applyMeta = [
+            'type'          => 'queue_mode_switch',
+            'previous_mode' => $prevName,
+            'new_mode'      => $mode->name,
+            'mode_id'       => $mode->id,
+            'updated'       => count($updatedNames),
+            'unchanged'     => count($unchangedNames),
+            'missing'       => $missingNames,
+            'failed'        => $failedItems,
+        ];
+
         DeviceLog::create([
             'device_id'  => $device->id,
             'user_id'    => $user?->id,
             'event_type' => 'config_change',
             'message'    => $logMessage,
-            'metadata'   => [
-                'type'          => 'queue_mode_switch',
-                'previous_mode' => $prevName,
-                'new_mode'      => $mode->name,
-                'mode_id'       => $mode->id,
-                'updated'       => count($updatedNames),
-                'unchanged'     => count($unchangedNames),
-                'missing'       => $missingNames,
-                'failed'        => $failedItems,
-            ],
+            'metadata'   => $applyMeta,
         ]);
+
+        ActivityLog::record(
+            user: $user,
+            categoryLabel: 'MikroTik Queue',
+            action: 'Switch Mode Queue',
+            target: "{$device->name} ({$device->ip_address})",
+            detail: $logMessage,
+            level: !empty($failedItems) ? 'warning' : 'success',
+            deviceId: $device->id,
+            metadata: $applyMeta,
+            category: 'queue',
+        );
 
         // Send concise Telegram notification (WIB) with full actor identity
         $user?->loadMissing('role');
@@ -723,7 +738,17 @@ class QueueModeController extends Controller
             "Edit {$typeLabel}",
             "{$device->name} ({$device->ip_address})",
             "Queue '{$name}': Priority={$priority}, Limit-At={$limitAt}, Max-Limit={$maxLimit}{$stateNote}",
-            '🎚️'
+            '🎚️',
+            $device->id,
+            'info',
+            [
+                'queue_type' => $type,
+                'queue_name' => $name,
+                'priority'   => $priority,
+                'limit_at'   => $limitAt,
+                'max_limit'  => $maxLimit,
+                'disabled'   => $disabled,
+            ]
         );
 
         return response()->json([

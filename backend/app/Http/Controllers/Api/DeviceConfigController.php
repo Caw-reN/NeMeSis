@@ -316,7 +316,8 @@ class DeviceConfigController extends Controller
             $actionTitle,
             "{$device->name} ({$device->ip_address})",
             $message,
-            $icon
+            $icon,
+            $device->id
         );
     }
 }

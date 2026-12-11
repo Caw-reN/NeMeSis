@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\TopologyResource;
+use App\Models\ActivityLog;
 use App\Models\Device;
 use App\Models\DeviceLog;
 use App\Models\TopologyLink;
@@ -243,6 +244,17 @@ class TopologyController extends Controller
         ]);
 
         $shape = \App\Models\TopologyShape::create($data);
+
+        ActivityLog::record(
+            user: $request->user(),
+            categoryLabel: 'Topology',
+            action: 'Tambah Shape Topologi',
+            target: $shape->text_content ?: strtoupper($shape->type) . " #{$shape->id}",
+            detail: "Tipe: {$shape->type} · Ukuran: {$shape->width}×{$shape->height}",
+            level: 'info',
+            category: 'topology',
+        );
+
         return response()->json($shape, 201);
     }
 
@@ -262,15 +274,38 @@ class TopologyController extends Controller
         ]);
 
         $shape->update($data);
+
+        ActivityLog::record(
+            user: $request->user(),
+            categoryLabel: 'Topology',
+            action: 'Edit Shape Topologi',
+            target: $shape->text_content ?: strtoupper($shape->type) . " #{$shape->id}",
+            detail: 'Shape topologi diperbarui.',
+            level: 'info',
+            category: 'topology',
+        );
+
         return response()->json($shape);
     }
 
     /**
      * DELETE /api/topology/shapes/{shape}
      */
-    public function destroyShape(\App\Models\TopologyShape $shape): JsonResponse
+    public function destroyShape(Request $request, \App\Models\TopologyShape $shape): JsonResponse
     {
+        $label = $shape->text_content ?: strtoupper($shape->type) . " #{$shape->id}";
         $shape->delete();
+
+        ActivityLog::record(
+            user: $request->user(),
+            categoryLabel: 'Topology',
+            action: 'Hapus Shape Topologi',
+            target: $label,
+            detail: 'Shape topologi dihapus.',
+            level: 'warning',
+            category: 'topology',
+        );
+
         return response()->json(['message' => 'Shape deleted.']);
     }
 
@@ -283,9 +318,20 @@ class TopologyController extends Controller
             'positions' => ['required', 'array'],
         ]);
 
+        $positions = $request->input('positions');
         \App\Models\Setting::updateOrCreate(
             ['key' => 'topology_positions'],
-            ['value' => json_encode($request->input('positions'))]
+            ['value' => json_encode($positions)]
+        );
+
+        ActivityLog::record(
+            user: $request->user(),
+            categoryLabel: 'Topology',
+            action: 'Simpan Posisi Topologi',
+            target: 'Peta Topologi',
+            detail: 'Menyimpan posisi ' . count($positions) . ' node perangkat.',
+            level: 'info',
+            category: 'topology',
         );
 
         return response()->json(['message' => 'Posisi topologi berhasil disimpan.']);

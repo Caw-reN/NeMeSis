@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\User;
 use App\Services\AuditNotificationService;
 use Illuminate\Http\JsonResponse;
@@ -31,12 +32,35 @@ class AuthController extends Controller
             ->first();
 
         if (!$user || !Hash::check($request->password, $user->password)) {
+            $deviceInfo = $this->summarizeUserAgent((string) $request->userAgent());
+            ActivityLog::record(
+                user: $user,
+                categoryLabel: 'Autentikasi',
+                action: 'Login Gagal',
+                target: $loginInput,
+                detail: "Percobaan login gagal (username atau password salah). Perangkat: {$deviceInfo}",
+                level: 'warning',
+                metadata: ['attempted_username' => $loginInput],
+                category: 'auth',
+            );
+
             throw ValidationException::withMessages([
                 'username' => ['Username atau password salah.'],
             ]);
         }
 
         if (!$user->is_active) {
+            $deviceInfo = $this->summarizeUserAgent((string) $request->userAgent());
+            ActivityLog::record(
+                user: $user,
+                categoryLabel: 'Autentikasi',
+                action: 'Login Ditolak (Akun Nonaktif)',
+                target: "@{$user->username}",
+                detail: "Percobaan login pada akun nonaktif. Perangkat: {$deviceInfo}",
+                level: 'warning',
+                category: 'auth',
+            );
+
             return response()->json([
                 'message' => 'Akun Anda sedang dinonaktifkan oleh Administrator.',
             ], 403);
@@ -104,7 +128,22 @@ class AuthController extends Controller
      */
     public function logout(Request $request): JsonResponse
     {
-        $request->user()?->currentAccessToken()?->delete();
+        $user = $request->user();
+        $deviceInfo = $this->summarizeUserAgent((string) $request->userAgent());
+
+        if ($user) {
+            ActivityLog::record(
+                user: $user,
+                categoryLabel: 'Autentikasi',
+                action: 'Logout',
+                target: "@{$user->username}",
+                detail: "User keluar dari sesi aplikasi. Perangkat: {$deviceInfo}",
+                level: 'info',
+                category: 'auth',
+            );
+        }
+
+        $user?->currentAccessToken()?->delete();
 
         return response()->json(['message' => 'Logged out successfully.']);
     }
@@ -132,6 +171,16 @@ class AuthController extends Controller
         $user = $request->user();
 
         if (!Hash::check($request->current_password, $user->password)) {
+            ActivityLog::record(
+                user: $user,
+                categoryLabel: 'Keamanan Akun',
+                action: 'Ganti Password Gagal',
+                target: "@{$user->username}",
+                detail: 'Password saat ini yang dimasukkan tidak sesuai.',
+                level: 'warning',
+                category: 'auth',
+            );
+
             throw ValidationException::withMessages([
                 'current_password' => ['Password saat ini tidak sesuai.'],
             ]);

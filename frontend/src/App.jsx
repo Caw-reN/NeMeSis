@@ -9,6 +9,7 @@ import DeviceDetailPage from './pages/DeviceDetailPage'
 import TopologyPage   from './pages/TopologyPage'
 import SettingsPage   from './pages/SettingsPage'
 import QueueModesPage from './pages/QueueModesPage'
+import LogsPage       from './pages/LogsPage'
 
 /**
  * ProtectedRoute - redirects unauthenticated users to /login.
@@ -43,6 +44,7 @@ function AppRoutes() {
         <Route path="devices"   element={<DevicesPage />}   />
         <Route path="devices/:id" element={<DeviceDetailPage />} />
         <Route path="topology"  element={<TopologyPage />}  />
+        <Route path="logs"      element={<LogsPage />}      />
         <Route path="queue-modes" element={<QueueModesPage />} />
         <Route path="settings"  element={<SettingsPage />} />
       </Route>

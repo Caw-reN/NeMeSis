@@ -1,12 +1,13 @@
 import { NavLink } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { LayoutDashboard, Monitor, Network, Zap, Settings } from 'lucide-react'
+import { LayoutDashboard, Monitor, Network, Zap, Settings, ScrollText } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 
 const NAV_ITEMS = [
   { to: '/dashboard', icon: <LayoutDashboard size={18} />, label: 'Dashboard' },
   { to: '/devices',   icon: <Monitor  size={18} />, label: 'Devices'   },
   { to: '/topology',  icon: <Network  size={18} />, label: 'Topology'  },
+  { to: '/logs',      icon: <ScrollText size={18} />, label: 'Logs'    },
   { to: '/settings',  icon: <Settings size={18} />, label: 'Settings', requireAny: ['settings.manage', 'users.manage'] },
 ]
 

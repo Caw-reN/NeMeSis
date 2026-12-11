@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ActivityLog;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
@@ -10,8 +11,8 @@ use Illuminate\Support\Facades\Log;
 class AuditNotificationService
 {
     /**
-     * Send a standardized Telegram audit alert whenever a user performs
-     * an action on a device or anywhere in NMS.
+     * Persist an audit activity log to the database AND send a standardized
+     * Telegram alert whenever Telegram Bot settings are configured.
      *
      * Never throws — failures are silently logged so user actions are never blocked.
      */
@@ -21,8 +22,29 @@ class AuditNotificationService
         string $action,
         ?string $target = null,
         ?string $detail = null,
-        string $icon = '🔔'
+        string $icon = '🔔',
+        ?int $deviceId = null,
+        ?string $level = null,
+        ?array $metadata = null,
+        bool $sendTelegram = true
     ): void {
+        // 1. Always persist to activity_logs (even if Telegram is not configured)
+        ActivityLog::record(
+            user: $user,
+            categoryLabel: $category,
+            action: $action,
+            target: $target,
+            detail: $detail,
+            level: $level,
+            deviceId: $deviceId,
+            metadata: $metadata,
+        );
+
+        if (!$sendTelegram) {
+            return;
+        }
+
+        // 2. Send Telegram audit alert if configured
         try {
             $token  = Setting::where('key', 'telegram_bot_token')->value('value');
             $chatId = Setting::where('key', 'telegram_chat_id')->value('value');

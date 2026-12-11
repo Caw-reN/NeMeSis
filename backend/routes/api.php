@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DeviceConfigController;
 use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\DeviceTypeController;
+use App\Http\Controllers\Api\LogController;
 use App\Http\Controllers\Api\MetricsController;
 use App\Http\Controllers\Api\QueueModeController;
 use App\Http\Controllers\Api\RoleController;
@@ -56,6 +57,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('device_types',                [DeviceTypeController::class, 'index']);
 
         Route::get('topology', [TopologyController::class, 'index']);
+
+        // Unified Activity & Device Logs Center
+        Route::get('logs',        [LogController::class, 'index']);
+        Route::get('logs/export', [LogController::class, 'export']);
 
         // Metrics — Read Mode, Queues & Traffic
         Route::get('devices/{device}/metrics/mikrotik',                 [MetricsController::class, 'mikrotik']);

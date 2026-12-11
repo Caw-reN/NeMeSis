@@ -72,7 +72,10 @@ class DeviceController extends Controller
             'Tambah Perangkat Baru',
             "{$device->name}" . ($device->ip_address ? " ({$device->ip_address})" : ''),
             'Tipe: ' . ($device->type ?? '-') . ' · Vendor: ' . ($device->vendor ?? '-'),
-            '➕'
+            '➕',
+            $device->id,
+            'success',
+            ['type' => $device->type, 'vendor' => $device->vendor, 'ip_address' => $device->ip_address]
         );
 
         return response()->json(new DeviceResource($device), 201);
@@ -177,7 +180,10 @@ class DeviceController extends Controller
             'Edit Perangkat',
             "{$device->name}" . ($device->ip_address ? " ({$device->ip_address})" : ''),
             'Field diubah: ' . implode(', ', $updatedFields),
-            '✏️'
+            '✏️',
+            $device->id,
+            'info',
+            ['updated_fields' => $updatedFields]
         );
 
         return response()->json(new DeviceResource($device->fresh()));

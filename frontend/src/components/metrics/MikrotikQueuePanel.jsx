@@ -17,12 +17,15 @@ import {
   FolderTree,
   Pencil,
   Loader2,
+  Columns2,
+  List,
 } from 'lucide-react'
 import { queueModeService, getModeColor } from '../../services/queueMode.service'
 import { useAuth } from '../../context/AuthContext'
 import QueueModeConfirmModal from './QueueModeConfirmModal'
+import PrioritySelect from './PrioritySelect'
 import Modal from '../ui/Modal'
-import { buildQueueHierarchy } from '../../utils/queueTree'
+import { buildQueueHierarchy, groupQueueHierarchy } from '../../utils/queueTree'
 import { timeAgo } from '../../utils/helpers'
 import { toast } from '../../utils/toast'
 
@@ -46,6 +49,7 @@ export default function MikrotikQueuePanel({
   )
   const [search, setSearch]       = useState('')
   const [collapsedTrees, setCollapsedTrees] = useState(() => new Set())
+  const [treeLayout, setTreeLayout] = useState('split') // 'split' | 'table'
 
   // Queue Modes state
   const [modes, setModes]             = useState([])
@@ -152,7 +156,7 @@ export default function MikrotikQueuePanel({
     })
   }
 
-  const { treeDisplayRows, allTreeParentNames } = useMemo(() => {
+  const { treeDisplayRows, allTreeParentNames, parentGroups, standaloneTreeRows } = useMemo(() => {
     const nodes = buildQueueHierarchy(queueTrees, {
       getName: t => t.name,
       getParent: t => t.parent,
@@ -160,8 +164,78 @@ export default function MikrotikQueuePanel({
       search,
     })
     const parents = nodes.filter(n => n.hasChildren).map(n => n.name)
-    return { treeDisplayRows: nodes, allTreeParentNames: parents }
+    const { parentGroups: groups, standaloneRows: standalone } = groupQueueHierarchy(nodes)
+
+    return {
+      treeDisplayRows: nodes,
+      allTreeParentNames: parents,
+      parentGroups: groups,
+      standaloneTreeRows: standalone,
+    }
   }, [queueTrees, collapsedTrees, search])
+
+  const renderTreeStatusBadge = (t) => {
+    if (t.disabled) {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-500">
+          Disabled
+        </span>
+      )
+    }
+    if (t.is_overloaded) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 animate-pulse">
+          <AlertTriangle size={11} /> OVERLOAD
+        </span>
+      )
+    }
+    if (t.usage_percent >= 80) {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700">
+          Warning
+        </span>
+      )
+    }
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700">
+        Normal
+      </span>
+    )
+  }
+
+  const renderCompactTraffic = (rateFormatted, maxFormatted, percent, isOverloaded) => {
+    const clamped = Math.min(percent ?? 0, 100)
+    let barColor = 'bg-emerald-500'
+    let pctColor = 'text-slate-500'
+    if (percent >= threshold || isOverloaded) {
+      barColor = 'bg-rose-500'
+      pctColor = 'text-rose-600 font-bold'
+    } else if (percent >= 80) {
+      barColor = 'bg-amber-500'
+      pctColor = 'text-amber-600 font-semibold'
+    }
+
+    return (
+      <div className="w-full space-y-1">
+        <div className="flex items-baseline justify-between gap-2 text-[11px] leading-tight">
+          <span className="font-medium text-slate-700 truncate">
+            {rateFormatted} <span className="text-slate-400 font-normal">/ {maxFormatted}</span>
+          </span>
+          <span className={`font-mono text-[10px] shrink-0 ${pctColor}`}>
+            {clamped}%
+          </span>
+        </div>
+        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+          <motion.div
+            initial={{ width: 0 }}
+            animate={{ width: `${clamped}%` }}
+            transition={{ duration: 0.4, ease: 'easeOut' }}
+            className={`h-full rounded-full ${barColor} ${percent >= threshold ? 'animate-pulse' : ''}`}
+          />
+        </div>
+      </div>
+    )
+  }
 
   const renderProgressBar = (percent, isOverloaded) => {
     let color = 'bg-emerald-500'
@@ -198,7 +272,7 @@ export default function MikrotikQueuePanel({
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white flex items-center justify-center shrink-0">
                 <SlidersHorizontal size={18} />
               </div>
               <div className="min-w-0">
@@ -405,6 +479,36 @@ export default function MikrotikQueuePanel({
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto">
+          {queueType === 'tree' && parentGroups.length > 0 && (
+            <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/70 shrink-0">
+              <button
+                type="button"
+                onClick={() => setTreeLayout('split')}
+                className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md transition cursor-pointer ${
+                  treeLayout === 'split'
+                    ? 'bg-white text-slate-800 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+                title="Tampilan 2 kolom berdampingan (Download & Upload)"
+              >
+                <Columns2 size={12} />
+                <span className="hidden md:inline">Split</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTreeLayout('table')}
+                className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md transition cursor-pointer ${
+                  treeLayout === 'table'
+                    ? 'bg-white text-slate-800 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+                title="Tampilan tabel tunggal penuh"
+              >
+                <List size={12} />
+                <span className="hidden md:inline">Tabel</span>
+              </button>
+            </div>
+          )}
           {queueType === 'tree' && allTreeParentNames.length > 0 && (
             <button
               type="button"
@@ -426,7 +530,7 @@ export default function MikrotikQueuePanel({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={`Cari antrean ${queueType === 'simple' ? 'atau IP...' : '...'}`}
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-700"
+              className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-900 text-slate-700"
             />
           </div>
         </div>
@@ -554,57 +658,344 @@ export default function MikrotikQueuePanel({
 
       {/* Table: Queue Tree */}
       {queueType === 'tree' && (
-        <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-[11px]">
-                <tr>
-                  <th className="py-3 px-4">Nama Tree</th>
-                  <th className="py-3 px-4">Parent</th>
-                  <th className="py-3 px-4 text-center">Priority</th>
-                  <th className="py-3 px-4">Limit-At</th>
-                  <th className="py-3 px-4 w-52">Trafik / Max Limit</th>
-                  <th className="py-3 px-4 text-center">Drops</th>
-                  <th className="py-3 px-4 text-right">Status</th>
-                  {canEditSingle && <th className="py-3 px-4 text-right w-16">Aksi</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {treeDisplayRows.length === 0 ? (
+        treeDisplayRows.length === 0 ? (
+          <div className="border border-slate-200 rounded-xl bg-white shadow-sm py-10 text-center text-xs text-slate-400 italic">
+            Tidak ada Queue Tree yang ditemukan.
+          </div>
+        ) : treeLayout === 'split' && parentGroups.length > 0 ? (
+          <div className="space-y-4">
+            <div className={`grid grid-cols-1 ${parentGroups.length >= 2 ? 'xl:grid-cols-2' : ''} gap-4 items-start`}>
+              {parentGroups.map(({ root, children, direction }) => {
+                const t = root.item
+                const isCollapsed = collapsedTrees.has(t.name)
+                const isDownload = direction === 'download'
+                const isUpload = direction === 'upload'
+
+                const headerTint = t.is_overloaded
+                  ? 'bg-rose-50/70 border-rose-200'
+                  : 'bg-slate-50/80 border-slate-200/80'
+
+                const iconWrap = isDownload
+                  ? 'bg-zinc-900 text-white'
+                  : isUpload
+                  ? 'bg-white border border-slate-300 text-zinc-800'
+                  : 'bg-slate-200 text-slate-700'
+
+                const subBadge = 'bg-white border border-slate-200 text-slate-600'
+
+                return (
+                  <div
+                    key={t.id || t.name}
+                    className={`rounded-2xl border bg-white shadow-sm overflow-hidden ${
+                      t.is_overloaded ? 'border-rose-300' : 'border-slate-200'
+                    }`}
+                  >
+                    {/* Parent Card Header */}
+                    <div
+                      onDoubleClick={() => canEditSingle && openEditQueue('tree', t)}
+                      title={canEditSingle ? `Klik 2× untuk setting queue ${t.name}` : undefined}
+                      className={`px-4 py-3 border-b ${headerTint} ${canEditSingle ? 'cursor-pointer select-none' : ''}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => toggleCollapseTree(t.name)}
+                            onDoubleClick={(e) => e.stopPropagation()}
+                            className="w-6 h-6 rounded-lg bg-white border border-slate-200 hover:border-zinc-400 flex items-center justify-center text-slate-500 hover:text-zinc-900 shrink-0 cursor-pointer transition shadow-2xs"
+                            title={isCollapsed ? 'Buka cabang' : 'Lipat cabang'}
+                          >
+                            {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                          </button>
+
+                          <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${iconWrap}`}>
+                            {isDownload ? (
+                              <ArrowDown size={14} />
+                            ) : isUpload ? (
+                              <ArrowUp size={14} />
+                            ) : (
+                              <FolderTree size={14} />
+                            )}
+                          </div>
+
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-mono font-bold text-sm text-slate-900 truncate">
+                                {t.name}
+                              </span>
+                              <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${subBadge}`}>
+                                {root.descendantCount} sub
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-mono mt-0.5 flex-wrap">
+                              <span>parent: {t.parent}</span>
+                              <span className="text-slate-300">•</span>
+                              <span>Prio {t.priority ?? '8'}</span>
+                              {t.limit_at_routeros && t.limit_at_routeros !== '0' && (
+                                <>
+                                  <span className="text-slate-300">•</span>
+                                  <span>Limit-At {t.limit_at_routeros}</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {t.dropped > 0 && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700" title="Packet drops">
+                              {t.dropped} drops
+                            </span>
+                          )}
+                          {renderTreeStatusBadge(t)}
+                          {canEditSingle && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                openEditQueue('tree', t)
+                              }}
+                              onDoubleClick={(e) => e.stopPropagation()}
+                              className="p-1.5 rounded-lg text-slate-400 hover:bg-white hover:text-zinc-900 transition cursor-pointer"
+                              title={`Setting queue ${t.name}`}
+                            >
+                              <Pencil size={13} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-2.5">
+                        {renderCompactTraffic(t.rate_formatted, t.max_limit_formatted, t.usage_percent, t.is_overloaded)}
+                      </div>
+                    </div>
+
+                    {/* Child Table */}
+                    {!isCollapsed && children.length > 0 && (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-50/70 border-b border-slate-100 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
+                            <tr>
+                              <th className="py-2 pl-4 pr-2">Nama Queue</th>
+                              <th className="py-2 px-2 text-center w-12">Prio</th>
+                              <th className="py-2 px-2 whitespace-nowrap w-16">Limit-At</th>
+                              <th className="py-2 px-2 w-44">Trafik / Max</th>
+                              <th className="py-2 px-2 text-center w-16">Drops</th>
+                              <th className="py-2 px-2 text-right w-20">Status</th>
+                              {canEditSingle && <th className="py-2 pl-1 pr-3 text-right w-10">Aksi</th>}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {children.map(({ item: child, depth, hasChildren: childHasKids, descendantCount: childDescCount }) => {
+                              const childCollapsed = collapsedTrees.has(child.name)
+                              const nestedDepth = Math.max(0, depth - 1)
+                              return (
+                                <tr
+                                  key={child.id || child.name}
+                                  onDoubleClick={() => canEditSingle && openEditQueue('tree', child)}
+                                  title={canEditSingle ? `Klik 2× untuk setting queue ${child.name}` : undefined}
+                                  className={`transition-colors ${
+                                    canEditSingle ? 'cursor-pointer select-none' : ''
+                                  } ${
+                                    child.is_overloaded
+                                      ? 'bg-rose-50/40 hover:bg-rose-50/70'
+                                      : childHasKids
+                                      ? 'bg-slate-50/70 hover:bg-slate-100/70'
+                                      : 'hover:bg-slate-50/80'
+                                  }`}
+                                >
+                                  <td className="py-2 pl-4 pr-2">
+                                    <div
+                                      className="flex items-center gap-1.5"
+                                      style={{ paddingLeft: `${nestedDepth * 16}px` }}
+                                    >
+                                      {nestedDepth > 0 && (
+                                        <span className="text-slate-300 font-mono text-[11px] select-none shrink-0">└─</span>
+                                      )}
+                                      {childHasKids ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleCollapseTree(child.name)}
+                                          onDoubleClick={(e) => e.stopPropagation()}
+                                          className="w-4 h-4 rounded bg-white border border-slate-200 hover:border-zinc-400 flex items-center justify-center text-slate-500 hover:text-zinc-900 shrink-0 cursor-pointer transition"
+                                          title={childCollapsed ? 'Buka cabang' : 'Lipat cabang'}
+                                        >
+                                          {childCollapsed ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
+                                        </button>
+                                      ) : (
+                                        <span
+                                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                            child.disabled
+                                              ? 'bg-slate-300'
+                                              : child.is_overloaded
+                                              ? 'bg-rose-500'
+                                              : child.usage_percent >= 80
+                                              ? 'bg-amber-500'
+                                              : 'bg-zinc-500'
+                                          }`}
+                                        />
+                                      )}
+                                      <div className="min-w-0">
+                                        <div className="flex items-center gap-1.5">
+                                          <span className={`font-mono truncate ${childHasKids ? 'font-bold text-slate-900' : 'font-semibold text-slate-800'} ${child.disabled ? 'opacity-60' : ''}`}>
+                                            {child.name}
+                                          </span>
+                                          {childHasKids && (
+                                            <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-700 shrink-0">
+                                              {childDescCount} sub
+                                            </span>
+                                          )}
+                                        </div>
+                                        {child.comment && (
+                                          <div className="text-[10px] text-slate-400 italic truncate max-w-[200px]">
+                                            {child.comment}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-2 text-center">
+                                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-slate-100 font-mono font-bold text-slate-700 text-[11px]">
+                                      {child.priority ?? '8'}
+                                    </span>
+                                  </td>
+                                  <td className="py-2 px-2 font-mono text-[11px] whitespace-nowrap">
+                                    <span className={child.limit_at_routeros && child.limit_at_routeros !== '0' ? 'text-slate-700 font-medium' : 'text-slate-400'}>
+                                      {child.limit_at_routeros ?? '0'}
+                                    </span>
+                                  </td>
+                                  <td className="py-2 px-2">
+                                    {renderCompactTraffic(child.rate_formatted, child.max_limit_formatted, child.usage_percent, child.is_overloaded)}
+                                  </td>
+                                  <td className="py-2 px-2 text-center">
+                                    {child.dropped > 0 ? (
+                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">
+                                        {child.dropped}
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400 font-mono text-[11px]">0</span>
+                                    )}
+                                  </td>
+                                  <td className="py-2 px-2 text-right whitespace-nowrap">
+                                    {renderTreeStatusBadge(child)}
+                                  </td>
+                                  {canEditSingle && (
+                                    <td className="py-2 pl-1 pr-3 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => openEditQueue('tree', child)}
+                                        className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-zinc-900 transition cursor-pointer"
+                                        title={`Setting queue ${child.name}`}
+                                      >
+                                        <Pencil size={13} />
+                                      </button>
+                                    </td>
+                                  )}
+                                </tr>
+                              )
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* Standalone Queue Trees (root entries without children) */}
+            {standaloneTreeRows.length > 0 && (
+              <div className="border border-slate-200 rounded-2xl overflow-hidden bg-white shadow-sm">
+                <div className="px-4 py-2.5 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between">
+                  <span className="font-display font-bold text-xs text-slate-700 uppercase tracking-wider">
+                    Queue Tree Lainnya ({standaloneTreeRows.length})
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50/50 border-b border-slate-100 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
+                      <tr>
+                        <th className="py-2 px-4">Nama Tree</th>
+                        <th className="py-2 px-3">Parent</th>
+                        <th className="py-2 px-2 text-center w-14">Prio</th>
+                        <th className="py-2 px-3 w-20">Limit-At</th>
+                        <th className="py-2 px-3 w-48">Trafik / Max</th>
+                        <th className="py-2 px-2 text-center w-16">Drops</th>
+                        <th className="py-2 px-3 text-right w-24">Status</th>
+                        {canEditSingle && <th className="py-2 px-3 text-right w-12">Aksi</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {standaloneTreeRows.map(({ item: t }) => (
+                        <tr
+                          key={t.id || t.name}
+                          onDoubleClick={() => canEditSingle && openEditQueue('tree', t)}
+                          title={canEditSingle ? `Klik 2× untuk setting queue ${t.name}` : undefined}
+                          className={`hover:bg-slate-50/70 transition-colors ${canEditSingle ? 'cursor-pointer select-none' : ''} ${t.is_overloaded ? 'bg-rose-50/40' : ''}`}
+                        >
+                          <td className="py-2 px-4 font-mono font-semibold text-slate-800">
+                            <div>{t.name}</div>
+                            {t.comment && <div className="text-[10px] text-slate-400 italic font-sans font-normal">{t.comment}</div>}
+                          </td>
+                          <td className="py-2 px-3 font-mono text-slate-500">{t.parent}</td>
+                          <td className="py-2 px-2 text-center">
+                            <span className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-slate-100 font-mono font-bold text-slate-700 text-[11px]">
+                              {t.priority ?? '8'}
+                            </span>
+                          </td>
+                          <td className="py-2 px-3 font-mono text-slate-600">{t.limit_at_routeros ?? '0'}</td>
+                          <td className="py-2 px-3">
+                            {renderCompactTraffic(t.rate_formatted, t.max_limit_formatted, t.usage_percent, t.is_overloaded)}
+                          </td>
+                          <td className="py-2 px-2 text-center">
+                            {t.dropped > 0 ? (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">
+                                {t.dropped}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 font-mono text-[11px]">0</span>
+                            )}
+                          </td>
+                          <td className="py-2 px-3 text-right">{renderTreeStatusBadge(t)}</td>
+                          {canEditSingle && (
+                            <td className="py-2 px-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => openEditQueue('tree', t)}
+                                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-zinc-900 transition cursor-pointer"
+                                title={`Setting queue ${t.name}`}
+                              >
+                                <Pencil size={13} />
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-[11px]">
                   <tr>
-                    <td colSpan={canEditSingle ? 8 : 7} className="py-8 text-center text-slate-400 italic">
-                      Tidak ada Queue Tree yang ditemukan.
-                    </td>
+                    <th className="py-2.5 px-4">Nama Tree</th>
+                    <th className="py-2.5 px-3">Parent</th>
+                    <th className="py-2.5 px-2 text-center w-16">Priority</th>
+                    <th className="py-2.5 px-3 w-24">Limit-At</th>
+                    <th className="py-2.5 px-3 w-52">Trafik / Max Limit</th>
+                    <th className="py-2.5 px-2 text-center w-20">Drops</th>
+                    <th className="py-2.5 px-3 text-right w-24">Status</th>
+                    {canEditSingle && <th className="py-2.5 px-3 text-right w-14">Aksi</th>}
                   </tr>
-                ) : (
-                  treeDisplayRows.map(({ item: t, depth, hasChildren, descendantCount }) => {
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {treeDisplayRows.map(({ item: t, depth, hasChildren, descendantCount }) => {
                     const isCollapsed = collapsedTrees.has(t.name)
-                    let statusBadge = (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700">
-                        Normal
-                      </span>
-                    )
-
-                    if (t.disabled) {
-                      statusBadge = (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-500">
-                          Disabled
-                        </span>
-                      )
-                    } else if (t.is_overloaded) {
-                      statusBadge = (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 animate-pulse">
-                          <AlertTriangle size={12} /> OVERLOAD
-                        </span>
-                      )
-                    } else if (t.usage_percent >= 80) {
-                      statusBadge = (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-700">
-                          Warning
-                        </span>
-                      )
-                    }
-
                     return (
                       <tr
                         key={t.id || t.name}
@@ -616,14 +1007,14 @@ export default function MikrotikQueuePanel({
                           t.is_overloaded
                             ? 'bg-rose-50/40 hover:bg-rose-50/70'
                             : hasChildren
-                            ? 'bg-indigo-50/30 hover:bg-indigo-50/55'
+                            ? 'bg-slate-50/80 hover:bg-slate-100/70'
                             : 'hover:bg-slate-50/70'
                         }`}
                       >
-                        <td className="py-3 px-4">
+                        <td className="py-2.5 px-4">
                           <div
                             className="flex items-center gap-1.5"
-                            style={{ paddingLeft: `${depth * 22}px` }}
+                            style={{ paddingLeft: `${depth * 20}px` }}
                           >
                             {depth > 0 && (
                               <span className="text-slate-300 font-mono text-xs select-none shrink-0">└─</span>
@@ -633,7 +1024,7 @@ export default function MikrotikQueuePanel({
                                 type="button"
                                 onClick={() => toggleCollapseTree(t.name)}
                                 onDoubleClick={(e) => e.stopPropagation()}
-                                className="w-5 h-5 rounded-md bg-white border border-slate-200 hover:border-indigo-300 flex items-center justify-center text-slate-500 hover:text-indigo-600 shrink-0 cursor-pointer transition"
+                                className="w-5 h-5 rounded-md bg-white border border-slate-200 hover:border-zinc-400 flex items-center justify-center text-slate-500 hover:text-zinc-900 shrink-0 cursor-pointer transition"
                                 title={isCollapsed ? 'Buka cabang' : 'Lipat cabang'}
                               >
                                 {isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
@@ -647,7 +1038,7 @@ export default function MikrotikQueuePanel({
                                   {t.name}
                                 </span>
                                 {hasChildren && (
-                                  <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700">
+                                  <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
                                     {descendantCount} sub
                                   </span>
                                 )}
@@ -656,24 +1047,21 @@ export default function MikrotikQueuePanel({
                             </div>
                           </div>
                         </td>
-                        <td className="py-3 px-4 font-mono text-slate-600">
+                        <td className="py-2.5 px-3 font-mono text-slate-600">
                           {t.parent}
                         </td>
-                        <td className="py-3 px-4 text-center">
+                        <td className="py-2.5 px-2 text-center">
                           <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-100 font-mono font-bold text-slate-700 text-[11px]">
                             {t.priority ?? '8'}
                           </span>
                         </td>
-                        <td className="py-3 px-4 font-mono text-slate-600">
+                        <td className="py-2.5 px-3 font-mono text-slate-600">
                           {t.limit_at_routeros ?? '0'}
                         </td>
-                        <td className="py-3 px-4">
-                          <div className="text-[11px] font-medium text-slate-700 mb-1">
-                            {t.rate_formatted} <span className="text-slate-400">/ {t.max_limit_formatted}</span>
-                          </div>
-                          {renderProgressBar(t.usage_percent, t.is_overloaded)}
+                        <td className="py-2.5 px-3">
+                          {renderCompactTraffic(t.rate_formatted, t.max_limit_formatted, t.usage_percent, t.is_overloaded)}
                         </td>
-                        <td className="py-3 px-4 text-center">
+                        <td className="py-2.5 px-2 text-center">
                           {t.dropped > 0 ? (
                             <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">
                               {t.dropped}
@@ -682,11 +1070,11 @@ export default function MikrotikQueuePanel({
                             <span className="text-slate-400 font-mono text-xs">0</span>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-right">
-                          {statusBadge}
+                        <td className="py-2.5 px-3 text-right">
+                          {renderTreeStatusBadge(t)}
                         </td>
                         {canEditSingle && (
-                          <td className="py-3 px-4 text-right">
+                          <td className="py-2.5 px-3 text-right">
                             <button
                               type="button"
                               onClick={() => openEditQueue('tree', t)}
@@ -699,12 +1087,12 @@ export default function MikrotikQueuePanel({
                         )}
                       </tr>
                     )
-                  })
-                )}
-              </tbody>
-            </table>
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
+        )
       )}
       {/* Switch Mode Confirmation Modal */}
       {deviceId && (
@@ -739,18 +1127,12 @@ export default function MikrotikQueuePanel({
                 Priority (1 Tertinggi — 8 Terendah)
               </label>
               {editQueue.queue_type === 'tree' ? (
-                <select
+                <PrioritySelect
                   value={editQueue.priority}
                   disabled={savingQueue}
-                  onChange={e => setEditQueue(prev => ({ ...prev, priority: e.target.value }))}
-                  className="w-full px-4 py-2.5 text-sm font-mono font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none focus:border-indigo-500 transition"
-                >
-                  {[1, 2, 3, 4, 5, 6, 7, 8].map(p => (
-                    <option key={p} value={String(p)}>
-                      {p}{p === 1 ? ' (Tertinggi)' : p === 8 ? ' (Terendah)' : ''}
-                    </option>
-                  ))}
-                </select>
+                  size="md"
+                  onChange={val => setEditQueue(prev => ({ ...prev, priority: val }))}
+                />
               ) : (
                 <input
                   type="text"
@@ -758,7 +1140,7 @@ export default function MikrotikQueuePanel({
                   disabled={savingQueue}
                   onChange={e => setEditQueue(prev => ({ ...prev, priority: e.target.value }))}
                   placeholder="8/8"
-                  className="w-full px-4 py-2.5 text-sm font-mono rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none focus:border-indigo-500 transition"
+                  className="w-full px-4 py-2.5 text-sm font-mono rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 transition"
                 />
               )}
             </div>
@@ -774,7 +1156,7 @@ export default function MikrotikQueuePanel({
                   disabled={savingQueue}
                   onChange={e => setEditQueue(prev => ({ ...prev, limit_at: e.target.value }))}
                   placeholder={editQueue.queue_type === 'simple' ? '10M/20M' : '10M'}
-                  className="w-full px-4 py-2.5 text-sm font-mono rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none focus:border-indigo-500 transition"
+                  className="w-full px-4 py-2.5 text-sm font-mono rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 transition"
                 />
               </div>
 
@@ -788,7 +1170,7 @@ export default function MikrotikQueuePanel({
                   disabled={savingQueue}
                   onChange={e => setEditQueue(prev => ({ ...prev, max_limit: e.target.value }))}
                   placeholder={editQueue.queue_type === 'simple' ? '50M/100M' : '100M'}
-                  className="w-full px-4 py-2.5 text-sm font-mono font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none focus:border-indigo-500 transition"
+                  className="w-full px-4 py-2.5 text-sm font-mono font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 transition"
                 />
               </div>
             </div>
